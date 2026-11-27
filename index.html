@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Danyeo | 여행 계획</title>
+<meta name="theme-color" content="#F6F8FC">
+<link rel="icon" type="image/x-icon" href="./assets/favicon.ico?v=2">
+<link rel="icon" type="image/png" sizes="512x512" href="./assets/danyeo-icon-512.png?v=2">
+<link rel="apple-touch-icon" sizes="180x180" href="./assets/danyeo-icon-180.png?v=2">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin="anonymous">
+<link rel="stylesheet" href="./assets/styles.css?v=10">
+<style>
+  html.danyeo-splash-active, html.danyeo-splash-active body { overflow:hidden; overscroll-behavior:none; }
+  #danyeo-splash {
+    position:fixed; inset:0; z-index:1000; overflow:hidden;
+    background:#fff; opacity:1; transition:opacity 250ms ease;
+  }
+  #danyeo-splash canvas { display:block; width:100%; height:100%; }
+  #danyeo-splash.is-leaving { opacity:0; }
+  @media (prefers-reduced-motion:reduce) { #danyeo-splash { transition:none; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+  const shareToken = () => new URLSearchParams(location.hash.slice(1)).get('share');
+  const initialShare = shareToken();
+  window.addEventListener('hashchange', () => {
+    if (initialShare !== shareToken()) location.reload();
+  });
+})();
+</script>
+<div id="danyeo-splash" aria-hidden="true" hidden>
+  <canvas></canvas>
+</div>
+<script>
+(() => {
+  'use strict';
+
+  const splash = document.getElementById('danyeo-splash');
+  const root = document.getElementById('root');
+  let enabled = true;
+  try {
+    enabled = localStorage.getItem('danyeo-splash-enabled') !== '0';
+  } catch { /* Default to showing the splash when this preference is unavailable. */ }
+  if (!enabled || new URLSearchParams(location.hash.slice(1)).get('share')) {
+    splash.remove();
+    return;
+  }
+
+  const canvas = splash.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    splash.remove();
+    return;
+  }
+
+  const duration = 2.85;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = value => Math.max(0, Math.min(1, value));
+  const smooth = value => {
+    const t = clamp(value);
+    return t * t * (3 - 2 * t);
+  };
+  const mix = (a, b, t) => a + (b - a) * t;
+  const pixelRatio = () => Math.min(4, Math.max(1, window.devicePixelRatio || 1));
+  const page = document.documentElement;
+  let width, height, ratio, geometry, images;
+  let frameId = 0, start = 0, last = 0;
+  let leaving = false;
+
+  function layout() {
+    const bounds = splash.getBoundingClientRect();
+    width = bounds.width;
+    height = bounds.height;
+    ratio = pixelRatio();
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+
+    const small = width < 600;
+    const cw = Math.min(small ? 126 : 182, width * .29, height * .29);
+    const ch = cw * 452 / 443;
+    const cx = width / 2;
+    const ground = height * .49 + ch * .30;
+    const span = Math.min(small ? width * .29 : 260, width * .32);
+    const gap = Math.min(small ? width * .20 : 112, width * .22);
+    const rise = Math.min(42, height * .07, width * .10);
+    const p0 = { x: Math.max(15, cx - span - cw * .37), y: ground + rise };
+    const p3 = { x: cx + gap, y: ground - rise * .32 };
+    const p1 = { x: p0.x + (p3.x - p0.x) * .38, y: p0.y };
+    const p2 = { x: p0.x + (p3.x - p0.x) * .66, y: p3.y };
+    const points = [], lengths = [0];
+
+    for (let i = 0; i <= 400; i++) {
+      const t = i / 400, k = 1 - t;
+      const point = {
+        x: k*k*k*p0.x + 3*k*k*t*p1.x + 3*k*t*t*p2.x + t*t*t*p3.x,
+        y: k*k*k*p0.y + 3*k*k*t*p1.y + 3*k*t*t*p2.y + t*t*t*p3.y
+      };
+      points.push(point);
+      if (i) lengths.push(lengths[i-1] + Math.hypot(point.x - points[i-1].x, point.y - points[i-1].y));
+    }
+
+    const end = points.findIndex(point => point.x >= cx);
+    geometry = {
+      cw, ch, cx, points, lengths, total: lengths.at(-1), stop: lengths[end], p0, p3,
+      pin: Math.min(small ? 52 : 66, width * .14, height * .14),
+      logoWidth: Math.min(small ? 154 : 188, width * .48, height * .42)
+    };
+    if (images) draw(last);
+  }
+
+  function alongRoute(distance) {
+    const { points, lengths, total } = geometry;
+    const d = Math.max(0, Math.min(total, distance));
+    let low = 0, high = lengths.length - 1;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (lengths[middle] < d) low = middle;
+      else high = middle;
+    }
+    const fraction = (d - lengths[low]) / (lengths[high] - lengths[low] || 1);
+    return { x: mix(points[low].x, points[high].x, fraction), y: mix(points[low].y, points[high].y, fraction) };
+  }
+
+  function dot(x, y, radius, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawPin(x, y, w, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.scale(w / 44, w / 44);
+    ctx.fillStyle = '#0055ff';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-8, -12, -22, -24, -22, -36);
+    ctx.arc(0, -36, 22, Math.PI, 0);
+    ctx.bezierCurveTo(22, -24, 8, -12, 0, 0);
+    ctx.closePath();
+    ctx.fill();
+    dot(0, -36, 8.5, '#fff');
+    ctx.restore();
+  }
+
+  function draw(time) {
+    last = time;
+    const { cw, ch, cx, p0, p3, stop, total, pin, logoWidth } = geometry;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const u = clamp((time - .16) / 1.64);
+    const progress = smooth(u);
+    const initial = Math.min(cw * .39, stop * .35);
+    const distance = mix(initial, stop, progress);
+    const position = alongRoute(distance);
+    const arrival = smooth((time - 1.75) / .27);
+    const fade = 1 - smooth((time - 1.95) / .35);
+    const routeEnd = Math.min(total, distance + arrival * (total - distance));
+
+    ctx.save();
+    ctx.globalAlpha = smooth(time / .16) * fade;
+    for (let d = 9; d <= routeEnd + .001; d += 9) {
+      const point = alongRoute(d);
+      dot(point.x, point.y, 2, '#6695f3');
+    }
+    dot(p0.x, p0.y, 4, '#0055ff');
+    dot(p0.x, p0.y, 1.65, '#fff');
+    ctx.restore();
+
+    const pinAlpha = smooth((time - .15) / .25) * fade;
+    const pinScale = 1 + .08 * Math.sin(Math.PI * arrival);
+    if (pinAlpha > 0) drawPin(p3.x, p3.y, pin * pinScale, pinAlpha);
+
+    const phase = progress * Math.max(2, Math.round((stop - initial) / (cw * .26))) * Math.PI * 2;
+    const motion = Math.sin(Math.PI * u);
+    const bob = -Math.abs(Math.sin(phase)) * Math.min(3.6, cw * .025) * motion;
+    const lean = Math.sin(phase) * .035 * motion;
+    ctx.save();
+    ctx.translate(position.x, position.y + bob);
+    ctx.rotate(lean);
+    if (u > 0 && u < 1) {
+      const index = Math.round(((phase / (2 * Math.PI) % 1 + 1) % 1) * 24) % 24;
+      const scale = cw / 443;
+      ctx.drawImage(images.walk[index], -cw / 2 - 16 * scale, -ch - 16 * scale,
+        (443 + 32) * scale, (452 + 32) * scale);
+    } else {
+      ctx.drawImage(images.body, -cw / 2, -ch, cw, ch);
+    }
+    ctx.restore();
+
+    const raysAlpha = smooth((time - 2.04) / .28);
+    if (raysAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha = raysAlpha;
+      const scale = .90 + .10 * raysAlpha;
+      ctx.translate(cx, alongRoute(stop).y - ch - 87 * cw / 443);
+      ctx.scale(scale, scale);
+      ctx.drawImage(images.rays, -cw / 2, 0, cw, 144 * cw / 443);
+      ctx.restore();
+    }
+
+    const logoAlpha = smooth((time - 2.08) / .32);
+    if (logoAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha = logoAlpha;
+      const logoHeight = logoWidth * images.logo.height / images.logo.width;
+      ctx.drawImage(images.logo, cx - logoWidth / 2, alongRoute(stop).y + 18 + (1 - logoAlpha) * 6,
+        logoWidth, logoHeight);
+      ctx.restore();
+    }
+  }
+
+  function end() {
+    splash.dispatchEvent(new CustomEvent('danyeo:splashend', { bubbles: true }));
+  }
+
+  function frame(now) {
+    const time = Math.min(duration, (now - start) / 1000);
+    if (ratio !== pixelRatio()) layout();
+    draw(time);
+    if (time < duration) frameId = requestAnimationFrame(frame);
+    else end();
+  }
+
+  function reveal() {
+    observer?.disconnect();
+    if (!observer) window.removeEventListener('resize', layout);
+    splash.remove();
+    page.classList.remove('danyeo-splash-active');
+    root.inert = false;
+  }
+
+  function fadeOut() {
+    leaving = true;
+    clearTimeout(watchdog);
+    cancelAnimationFrame(frameId);
+    if (reduced) {
+      reveal();
+      return;
+    }
+    const fallback = setTimeout(reveal, 310);
+    splash.addEventListener('transitionend', () => {
+      clearTimeout(fallback);
+      reveal();
+    }, { once: true });
+    splash.classList.add('is-leaving');
+  }
+
+  function load(name) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = './assets/splash-v6/' + name;
+    });
+  }
+
+  splash.addEventListener('danyeo:splashend', fadeOut, { once: true });
+  const watchdog = setTimeout(end, 8000);
+  root.inert = true;
+  page.classList.add('danyeo-splash-active');
+  splash.hidden = false;
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null;
+  if (observer) observer.observe(splash);
+  else window.addEventListener('resize', layout);
+
+  Promise.all([
+    load('body.png'), load('rays.png'), load('logo.png'),
+    Promise.all(Array.from({ length: 24 }, (_, index) => load('walk-' + String(index).padStart(2, '0') + '.webp')))
+  ]).then(([body, rays, logo, walk]) => {
+    if (leaving) return;
+    images = { body, rays, logo, walk };
+    layout();
+    if (reduced) {
+      draw(duration);
+      end();
+      return;
+    }
+    start = performance.now();
+    frameId = requestAnimationFrame(frame);
+  }).catch(() => {
+    if (!leaving) end();
+  });
+})();
+</script>
+<script src="./assets/firebase-config.js" defer></script>
+<script src="./assets/app.js?v=16" defer></script>
+<script src="./assets/export.js?v=3" defer></script>
+<script src="./assets/sync-merge.js?v=2" defer></script>
+<script src="./assets/cloud.js?v=3" defer></script>
+<script>
+window.addEventListener('load', () => {
+  if (!navigator.serviceWorker || !/^https?:$/.test(location.protocol) || new URLSearchParams(location.hash.slice(1)).has('share')) return;
+  navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+});
+</script>
+</body>
+</html>

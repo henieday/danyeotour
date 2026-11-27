@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function revision(value) {
+      return value is string && value.matches('^[a-f0-9]{32}$');
+    }
+    match /danyeoUsers/{uid}/states/travel {
+      allow get: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['revision', 'count', 'shares', 'updatedAt'])
+        && revision(request.resource.data.revision)
+        && request.resource.data.count is int
+        && request.resource.data.count >= 1 && request.resource.data.count <= 40
+        && request.resource.data.shares is map && request.resource.data.shares.size() <= 20
+        && request.resource.data.updatedAt == request.time;
+      match /parts/{part} {
+        allow get, delete: if owner(uid);
+        allow create, update: if owner(uid) && part.matches('^([0-9]|[1-3][0-9])$')
+          && request.resource.data.keys().hasOnly(['revision', 'text'])
+          && revision(request.resource.data.revision)
+          && request.resource.data.text is string && request.resource.data.text.size() <= 150000;
+      }
+    }
+    match /danyeoShares/{token} {
+      allow get: if revision(token);
+      allow create: if revision(token) && request.auth != null && validShare(request.auth.uid);
+      allow update: if owner(resource.data.owner) && validShare(resource.data.owner);
+      allow delete: if owner(resource.data.owner);
+      function validShare(uid) {
+        return request.resource.data.keys().hasOnly(['owner', 'payload', 'updatedAt'])
+          && request.resource.data.owner == uid
+          && request.resource.data.payload is string && request.resource.data.payload.size() <= 700000
+          && request.resource.data.updatedAt == request.time;
+      }
+    }
+  }
+}
