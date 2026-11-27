@@ -1,12 +1,13 @@
 (() => {
   const config=window.DANYEO_FIREBASE_CONFIG;
   const configured=!!(config?.apiKey&&config?.projectId&&config?.authDomain&&config?.appId);
+  const adminEmail=String(config?.adminEmail||'').trim().toLowerCase();
   const app=window.DanyeoApp;
   const publicToken=new URLSearchParams(location.hash.slice(1)).get('share');
   const maxParts=40,maxShareBytes=700000;
   const utf8=new TextEncoder();
   const localMessage='이 기기에 저장했어요.';
-  let services,session,authError='',queued=false,basisDB;
+  let services,session,authError='',queued=false,basisDB,publicUnsubscribe,publicLoading=false,publicReloadRequested=false;
   const userChoices=new Set();
 
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -67,12 +68,12 @@
   function status(){
     const s=session;
     const waiting=s?.ready&&s.cache.dirty&&(!navigator.onLine||s.error?.startsWith('이 기기에 저장했어요.'));
-    const message=authError||(!s?localMessage:s.conflict?'겹치는 변경이 있어요. 설정에서 항목별로 고를 수 있어요.':
+    const message=authError||(!s?(configured?'공개된 최신 여행을 보고 있어요.':localMessage):s.conflict?'겹치는 변경이 있어요. 설정에서 항목별로 고를 수 있어요.':
       s.error||(!s.ready?'여행을 불러오고 있어요.':s.cache.dirty?(navigator.onLine?'동기화하고 있어요.':'이 기기에 저장했어요. 연결되면 동기화해요.'):
         '동기화했어요.'));
-    const badge=authError?'연결 확인':!s?'':s.conflict?'겹치는 변경 확인':waiting?'동기화 대기 중이에요':s.error?'동기화 확인':
+    const badge=authError?'연결 확인':!s?(configured?'최신 여행':''):s.conflict?'겹치는 변경 확인':waiting?'동기화 대기 중이에요':s.error?'동기화 확인':
       !s.ready?'불러오는 중':s.cache.dirty?'동기화 중':'동기화했어요';
-    return {ready:!!s?.ready,user:s?.user?.email||'',message,badge};
+    return {ready:!!s?.ready,user:s?.user?.email||'',message,badge,readOnly:!s};
   }
   function update(render=false){
     const ui=status();
@@ -84,20 +85,24 @@
     const s=session,ui=status();
     const data=s?.ready&&app.browserSnapshot().trips.length;
     const button=(action,label)=>`<button class="btn ghost" type="button" data-sync-action="${action}">${label}</button>`;
-    return `<section class="panel sync-panel"><h2 class="heading">클라우드 동기화</h2>
+    return `<section class="panel sync-panel"><h2 class="heading">공용 여행 데이터</h2>
       <p class="hint" data-sync-status role="status">${esc(ui.message)}</p>
-      ${!configured?'<p>Firebase 웹 앱을 연결하면 다른 기기에서도 같은 여행을 볼 수 있어요.</p>':
-        s?`<p>${esc(ui.user)}</p><div class="flexgap">
+      ${!configured?'<p>Firebase 웹 앱을 연결하면 모든 방문자가 같은 최신 여행을 볼 수 있어요.</p>':
+        s?`<p>관리자 계정으로 로그인했어요.</p><div class="flexgap">
           ${s.conflict?button('resolve','겹치는 항목 확인')
             :s.ready?(data?button('import','이 브라우저의 여행 가져오기'):'')+(s.cache.dirty?button('retry','다시 동기화'):''):button('retry','다시 연결')}
           ${button('sign-out','로그아웃')}</div>`:
-          button('sign-in','Google로 로그인')}
+          `<p>여행은 공개되어 있어요. 수정은 관리자만 할 수 있어요.</p>${adminEmail?'':`<p class="form-error">firebase-config.js에 관리자 이메일을 먼저 입력해 주세요.</p>`}
+          <form data-sync-login class="admin-login-form"><label>관리자 비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="btn" type="submit" ${adminEmail?'':'disabled'}>관리자 로그인</button><p data-login-error class="form-error" role="alert"></p></form>`}
     </section>`;
   }
   const doc=(...path)=>services.dbApi.doc(services.db,...path);
   const manifest=s=>doc('danyeoUsers',s.user.uid,'states','travel');
   const part=(s,index)=>doc('danyeoUsers',s.user.uid,'states','travel','parts',String(index));
   const publicDoc=id=>doc('danyeoShares',id);
+  const publishedDoc=()=>doc('danyeoPublished','current');
+  const publishedPart=index=>doc('danyeoPublished','current','parts',String(index));
   const empty=()=>JSON.stringify({version:6,trips:[],settings:{dateStyle:'short',timeStyle:'24'}});
   function metadata(snapshot){
     const val=snapshot.data();
@@ -111,6 +116,47 @@
     const values=parts.map(snapshot=>snapshot.data());
     if(values.some(value=>value?.revision!==m.revision||typeof value.text!=='string')) return null;
     return values.map(value=>value.text).join('');
+  }
+  async function loadPublished(){
+    if(publicLoading){publicReloadRequested=true;return;}
+    if(!services||publicToken||session) return;
+    publicLoading=true;
+    try{
+      const snapshot=await services.dbApi.getDocFromServer(publishedDoc());
+      if(publicToken||session) return;
+      if(!snapshot.exists()){
+        app.setReadOnly(true);
+        app.loadSnapshot(JSON.parse(empty()),false);
+        authError='아직 공개된 여행이 없어요. 관리자 로그인이 필요해요.';
+        return;
+      }
+      const meta=snapshot.data();
+      if(!Number.isInteger(meta.count)||meta.count<1||meta.count>maxParts||!(/^[a-f0-9]{32}$/.test(meta.revision||''))) throw new Error('공개 여행 데이터 형식을 확인해 주세요.');
+      const parts=await Promise.all(Array.from({length:meta.count},(_,index)=>services.dbApi.getDocFromServer(publishedPart(index))));
+      if(publicToken||session) return;
+      const values=parts.map(part=>part.data());
+      if(values.some(value=>value?.revision!==meta.revision||typeof value.text!=='string')) throw new Error('여행 정보를 다시 불러와 주세요.');
+      const data=JSON.parse(values.map(value=>value.text).join(''));
+      app.setReadOnly(true);
+      app.loadSnapshot(data,false);
+      authError='';
+    }catch(error){
+      authError=error.code==='permission-denied'?'공개 여행 읽기 권한을 확인해 주세요.':'최신 여행을 불러오지 못했어요. 연결을 확인해 주세요.';
+    }finally{
+      publicLoading=false;update(true);
+      if(publicReloadRequested){publicReloadRequested=false;void loadPublished();}
+    }
+  }
+  function watchPublished(){
+    publicUnsubscribe?.();
+    publicUnsubscribe=null;
+    app.setReadOnly(true);
+    if(!services||publicToken||session) return;
+    publicUnsubscribe=services.dbApi.onSnapshot(publishedDoc(),()=>{void loadPublished();},error=>{
+      authError=error.code==='permission-denied'?'공개 여행 읽기 권한을 확인해 주세요.':'최신 여행에 연결하지 못했어요.';
+      update(true);
+    });
+    void loadPublished();
   }
   function applyRemote(s,m,text,data,dirty){
     const previous=s.cache,basis=s.basis;
@@ -128,6 +174,7 @@
     s.ready=true;
     s.conflict=null;
     s.error='';
+    app.setReadOnly(false);
     if(dirty) queue();
   }
   async function receive(s,m){
@@ -228,11 +275,15 @@
       const conflict=await dbApi.runTransaction(services.db,async transaction=>{
         const prev=metadata(await transaction.get(manifest(s)));
         if(prev.revision!==stored.base) return prev;
+        const publishedPrev=metadata(await transaction.get(publishedDoc()));
         parts.forEach((text,index)=>transaction.set(part(s,index),{revision:id,text}));
         for(let index=parts.length;index<prev.count;index++) transaction.delete(part(s,index));
+        parts.forEach((text,index)=>transaction.set(publishedPart(index),{revision:id,text}));
+        for(let index=parts.length;index<publishedPrev.count;index++) transaction.delete(publishedPart(index));
         for(const update of updates) transaction.set(publicDoc(update.token),{owner:s.user.uid,payload:update.payload,updatedAt:dbApi.serverTimestamp()});
         for(const removed of removals) transaction.delete(publicDoc(removed));
         transaction.set(manifest(s),{revision:id,count:parts.length,shares,updatedAt:dbApi.serverTimestamp()});
+        transaction.set(publishedDoc(),{revision:id,count:parts.length,updatedAt:dbApi.serverTimestamp()});
         return null;
       });
       if(s!==session) return;
@@ -273,10 +324,14 @@
     prior?.unsubscribe?.();
     session=null;
     authError='';
-    if(!user){
-      if(prior?.ready) app.loadSnapshot(app.browserSnapshot(),true);
+    if(!user||!adminEmail||String(user.email||'').trim().toLowerCase()!==adminEmail){
+      app.setReadOnly(true);
+      if(user) authError='이 계정은 관리자 계정이 아니에요.';
+      watchPublished();
       update(true);return;
     }
+    publicUnsubscribe?.();publicUnsubscribe=null;
+    app.setReadOnly(true);
     const key='danyeo-cloud:'+config.projectId+':'+user.uid;
     const s={key,user,ready:false,cache:readCache(key),shares:{},conflict:null};
     session=s;
@@ -287,6 +342,7 @@
         else if(s.cache.basis) s.basis={revision:s.cache.base,text:s.cache.basis};
         app.loadSnapshot(JSON.parse(s.cache.serialized),true);
         s.ready=true;
+        app.setReadOnly(false);
       }
       catch{s.cache=null;}
     }
@@ -387,11 +443,10 @@
       await startup;
       const s=session;
       if(action==='sign-in'){
-        if(!services) return;
-        await services.authApi.signInWithPopup(services.auth,new services.authApi.GoogleAuthProvider());
+        return;
       }
       if(action==='sign-out'){
-        if(s?.cache?.dirty&&(!window.DanyeoConfirm||!await window.DanyeoConfirm('아직 동기화하지 않은 변경이 있어요. 이 기기에 저장하고 로그아웃해요.',{title:'로그아웃할까요?',confirmText:'로그아웃'}))) return;
+        if(s?.cache?.dirty&&!confirm('아직 동기화하지 않은 변경이 있어요. 이 기기에 저장하고 로그아웃할까요?')) return;
         await services.authApi.signOut(services.auth);
       }
       if(action==='retry') await refresh();
@@ -400,7 +455,7 @@
         const ids=new Set(current.trips.map(trip=>trip.id));
         const added=local.trips.filter(trip=>!ids.has(trip.id));
         if(!added.length){s.error='가져올 새 여행이 없어요.';update();return;}
-        if(!window.DanyeoConfirm||!await window.DanyeoConfirm(`이 브라우저의 여행 ${added.length}개를 이 계정으로 가져와요.`,{title:'여행을 가져올까요?',confirmText:'가져오기'})) return;
+        if(!confirm(`이 브라우저의 여행 ${added.length}개를 이 계정에 가져올까요?`)) return;
         const merged={...current,trips:[...current.trips,...added]};
         save(JSON.stringify(merged));
         app.loadSnapshot(merged);
@@ -414,6 +469,18 @@
     }finally{
       userChoices.delete(action);button.disabled=false;
     }
+  });
+  document.addEventListener('submit',async event=>{
+    const form=event.target.closest?.('[data-sync-login]');
+    if(!form) return;
+    event.preventDefault();
+    const email=adminEmail,password=form.elements.password.value;
+    const note=form.querySelector('[data-login-error]');
+    if(!email){note.textContent='관리자 계정 설정을 확인해 주세요.';return;}
+    const submit=form.querySelector('[type=submit]');submit.disabled=true;note.textContent='로그인하고 있어요.';
+    try{await startup;await services.authApi.signInWithEmailAndPassword(services.auth,email,password);}
+    catch(error){note.textContent=error.code==='auth/invalid-credential'||error.code==='auth/wrong-password'?'관리자 비밀번호를 확인해 주세요.':'로그인하지 못했어요. Firebase 관리자 계정 설정을 확인해 주세요.';}
+    finally{submit.disabled=false;}
   });
   window.addEventListener('online',()=>refresh());
   window.addEventListener('offline',()=>update());

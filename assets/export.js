@@ -120,6 +120,10 @@
   async function refreshShare(id) {
     if(!dialog?.open) return;
     const section=dialog.querySelector('[data-share-controls]');
+    if(app.isReadOnly?.()){
+      section.innerHTML='<p class="hint">공개 사이트는 보기 전용이에요. 링크 관리는 관리자 로그인 후 사용할 수 있어요.</p>';
+      return;
+    }
     const cloud=window.DanyeoCloud;
     const status=cloud?.status();
     const entry=cloud?.link(id);

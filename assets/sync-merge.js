@@ -2,7 +2,7 @@
   const unknown=Symbol('unknown baseline');
   const labels={trips:'여행',itinerary:'일정',places:'장소',extras:'예산',flights:'항공권',hotels:'숙소',
     flightGroups:'출발 그룹',staySegments:'숙소 그룹',tasks:'할 일',packing:'준비물',entryPrep:'입국 준비',
-    settings:'설정',scheduleDays:'하루 시작 시간',explicitScheduleStarts:'직접 지정한 하루 시작 시간',title:'여행 이름',start:'출발일',end:'종료일',
+    settings:'설정',scheduleDays:'하루 시작 시간',title:'여행 이름',start:'출발일',end:'종료일',
     country:'국가',cities:'도시',people:'인원',name:'이름',memo:'메모',total:'금액',done:'완료 상태',
     durationMinutes:'체류 시간(분)',travelMinutes:'이동 시간(분)',place:'장소',status:'상태',
     review:'여행 후기',itineraryOrder:'일정 순서',flightSelection:'선택한 항공권',hotelSelection:'선택한 숙소'};
@@ -164,7 +164,6 @@
         const order=timeOrder(ar===unknown?unknown:before,left,right,[...lookup.keys()],[...path,'itineraryOrder',date],
           topic+' · '+date+' 일정 순서',names);
         const exact=([ids,source,sourceTrip])=>equal(order,ids)&&equal(trip.scheduleDays?.[date],sourceTrip?.scheduleDays?.[date])
-          &&equal(trip.explicitScheduleStarts?.[date],sourceTrip?.explicitScheduleStarts?.[date])
           &&order.every(id=>equal(intent(source.get(id)),lookup.get(id)));
         const matched=[[left,originals[0],here],[right,originals[1],there],[before,originals[2],ancestor]].find(exact);
         if(matched){rows.push(...order.map(id=>matched[1].get(id)));continue;}
@@ -196,15 +195,16 @@
       const state=priority(ancestor,here,there);
       if(state>=0) return state===1?there:here;
       if(!here||!there||ancestor===undefined) return conflict(path,topic,ancestor,here,there);
-      const skip=[...collections,'itinerary','scheduleDays','explicitScheduleStarts'];
+      const skip=[...collections,'itinerary','scheduleDays'];
       const result=fields(ancestor,here,there,path,topic,skip);
       if(result.start&&result.end&&result.start>result.end){
         const span=trip=>({start:trip?.start||'',end:trip?.end||''});
         Object.assign(result,conflict([...path,'travelDates'],topic+' · 여행 기간',span(ancestor),span(here),span(there),
           [here.start,here.end].filter(Boolean).join(' ~ '),[there.start,there.end].filter(Boolean).join(' ~ ')));
       }
-      for(const key of ['scheduleDays','explicitScheduleStarts']){
-        if(here[key]||there[key]) result[key]=fields(valueAt(ancestor,key),here[key]||{},there[key]||{},[...path,key],topic+' · '+labels[key]);
+      const scheduleA=valueAt(ancestor,'scheduleDays');
+      if(here.scheduleDays||there.scheduleDays){
+        result.scheduleDays=fields(scheduleA,here.scheduleDays||{},there.scheduleDays||{},[...path,'scheduleDays'],topic+' · 하루 시작 시간');
       }
       for(const key of collections){
         const l=here[key],r=there[key],a=valueAt(ancestor,key);
