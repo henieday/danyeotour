@@ -2,10 +2,10 @@
 
 const base = new URL(self.registration.scope);
 const cachePrefix = 'danyeo-web:' + base.pathname + ':';
-const cacheName = cachePrefix + '7';
+const cacheName = cachePrefix + '16';
 const preload = [
-  './index.html', './assets/styles.css?v=9', './assets/app.js?v=14',
-  './assets/export.js?v=4', './assets/sync-merge.js', './assets/cloud.js?v=3',
+  './index.html', './assets/styles.css?v=18', './assets/app.js?v=23',
+  './assets/export.js?v=6', './assets/sync-merge.js', './assets/cloud.js?v=6',
   './assets/firebase-config.js', './assets/danyeo-logo-horizontal.png',
   './assets/danyeo-wordmark.png', './assets/danyeo-symbol.png', './assets/favicon.ico',
   './assets/danyeo-icon-512.png', './assets/danyeo-icon-180.png',

@@ -15,8 +15,9 @@
       <h1>${esc(data.title)}</h1><p>${esc(app.dateRange(data.days.length===1?data.days[0].date:data.start,data.days.length===1?data.days[0].date:data.end,data.dateStyle||'short'))}</p></header>
       ${data.days.map(day=>`<section class="export-day"><h2>${esc(dateLabel(day.date,data))}</h2>
         ${day.rows.length?`<ol>${day.rows.map(row=>`<li><time>${esc(row.time)}</time>
-          <div><strong>${esc(row.name)}</strong>${row.place?`<p>${esc(row.place)}</p>`:''}
-          ${mapHref(row.map)?`<a href="${esc(mapHref(row.map))}" target="_blank" rel="noopener noreferrer">지도 열기</a>`:''}
+          <div><strong>${data.journey&&Number.isInteger(row.visit)?`<span class="journey-visit-index">방문 ${row.visit}</span> `:''}${esc(row.name)}</strong>${row.place?`<p>${esc(row.place)}</p>`:''}
+          ${data.journey&&row.visited===true?'<p class="journey-visited">✓ 방문 완료</p>':''}
+          ${mapHref(row.map)?`<a href="${esc(mapHref(row.map))}" target="_blank" rel="noopener noreferrer">${data.journey?'길찾기':'지도 열기'}</a>`:''}
           ${row.cost?`<p>${esc(row.cost)}</p>`:''}${row.memo?`<p class="export-memo">${esc(row.memo)}</p>`:''}</div></li>`).join('')}</ol>`
           :'<p>아직 일정이 없어요.</p>'}</section>`).join('')||'<p>표시할 일정이 없어요.</p>'}`;
   }
@@ -117,7 +118,7 @@
       return {blob,name:`danyeo-${selected.date}${pages.length>1?`-${index+1}`:''}.png`};
     }));
   }
-  async function refreshShare(id) {
+  async function refreshShare(id,journey) {
     if(!dialog?.open) return;
     const section=dialog.querySelector('[data-share-controls]');
     if(app.isReadOnly?.()){
@@ -131,16 +132,17 @@
       section.innerHTML=`<p class="hint">Firebase를 연결하고 Danyeo에 로그인하면 보기 전용 링크를 만들 수 있어요.</p>
         <button type="button" class="btn ghost" data-export-mode="settings">동기화 설정 열기</button>`;
     }else if(entry){
-      section.innerHTML=`<p class="hint">주소를 가진 사람이 볼 수 있어요. 날짜 범위나 포함 항목을 바꾸려면 링크 설정을 다시 저장해 주세요.</p>
+      section.innerHTML=`<p class="hint">${journey?'이 여행의 기존 공유 주소를 사용해요. 링크 설정을 저장하면 이 주소의 날짜 범위와 공개 내용이 바뀌어요.':'주소를 가진 사람이 볼 수 있어요. 날짜 범위나 포함 항목을 바꾸려면 링크 설정을 다시 저장해 주세요.'}</p>
         <label class="share-url">공유 주소<input readonly value="${esc(entry.url)}" data-share-url></label>
         <div class="flexgap"><button type="button" class="btn ghost" data-export-mode="copy">주소 복사</button>
+        <a class="btn ghost" href="${esc(entry.url)}" target="_blank" rel="noopener noreferrer">공유 화면 열기</a>
         <button type="button" class="btn ghost" data-export-mode="share">링크 설정 저장</button>
         <button type="button" class="btn ghost" data-export-mode="revoke">공유 끄기</button></div>`;
     }else{
       section.innerHTML='<p class="hint">링크를 받은 일행은 로그인 없이 일정을 볼 수 있어요.</p><button type="button" class="btn soft" data-export-mode="share">보기 전용 링크 만들기</button>';
     }
   }
-  function open(id,initial='all'){
+  function open(id,initial='all',{journey=false}={}){
     const data=app.exportSchedule(id);
     if(!data?.days.length) return;
     const previous=document.activeElement;
@@ -154,19 +156,19 @@
     const links=[];
     const clearDownloads=()=>{links.splice(0).forEach(URL.revokeObjectURL);};
     dialog.innerHTML=`<form id="export-form">
-      <header><div><h2 id="danyeo-export-title">일정 공유·내보내기</h2><p class="hint">${esc(data.title)}</p></div>
+      <header><div><h2 id="danyeo-export-title">${journey?'여행 중 일정 공유':'일정 공유·내보내기'}</h2><p class="hint">${esc(data.title)}</p></div>
       <button class="btn ghost" type="button" data-export-mode="close" aria-label="닫기">×</button></header>
       <label class="export-date">날짜<select name="date">
         <option value="all">전체 일정</option>
         ${data.days.map(day=>`<option value="${esc(day.date)}">${esc(dateLabel(day.date,data))}</option>`).join('')}
       </select></label>
-      <fieldset class="export-options"><legend>함께 표시할 정보</legend>
+      ${journey?'<p class="hint">날짜별 일정, 방문 순서, 길찾기와 방문 완료 상태가 공개돼요.</p>':`<fieldset class="export-options"><legend>함께 표시할 정보</legend>
         <label><input name="place" type="checkbox" checked> 장소명</label>
         <label><input name="map" type="checkbox"> 지도 링크</label>
         <label><input name="cost" type="checkbox"> 비용</label><label><input name="memo" type="checkbox"> 메모</label></fieldset>
       <div class="flexgap"><button type="button" class="btn" data-export-mode="pdf">PDF 저장</button>
         <button type="button" class="btn ghost" data-export-mode="image">일정 이미지 만들기</button></div>
-      <p class="hint">이미지는 날짜를 하나 골라 만들 수 있어요.</p>
+      <p class="hint">이미지는 날짜를 하나 골라 만들 수 있어요.</p>`}
       <div class="export-downloads" data-export-downloads></div>
       <section class="export-share"><h3>보기 전용 링크</h3>
         <details class="export-share-preview" open><summary>일행에게 보이는 화면</summary>
@@ -179,7 +181,7 @@
     const form=dialog.querySelector('form'),select=form.elements.date;
     if(data.days.some(day=>day.date===initial)) select.value=initial;
     const share=window.DanyeoCloud?.link(id);
-    if(share){
+    if(share&&!journey){
       form.elements.place.checked=share.place!==false;
       form.elements.map.checked=share.map===true;
       form.elements.cost.checked=share.cost===true;
@@ -189,7 +191,7 @@
     const downloads=form.querySelector('[data-export-downloads]');
     form.onsubmit=event=>event.preventDefault();
     dialog.onclose=()=>{clearDownloads();previous?.focus();};
-    const exportOptions=()=>Object.fromEntries(['place','map','cost','memo'].map(key=>[key,form.elements[key]?.checked??key==='place']));
+    const exportOptions=()=>journey?{journey:true}:Object.fromEntries(['place','map','cost','memo'].map(key=>[key,form.elements[key]?.checked??key==='place']));
     const renderPreview=()=>{
       const data=app.exportSchedule(id,select.value,exportOptions());
       const preview=form.querySelector('[data-share-preview]');
@@ -199,7 +201,6 @@
     form.onchange=()=>{clearDownloads();downloads.replaceChildren();status.textContent='';renderPreview();};
     dialog.onclick=async event=>{
       const button=event.target.closest('[data-export-mode]');
-      if(!button&&event.target===dialog){dialog.close();return;}
       if(!button) return;
       const mode=button.dataset.exportMode;
       if(mode==='close'){dialog.close();return;}
@@ -235,12 +236,12 @@
         if(mode==='share'){
           await window.DanyeoCloud.publish(id,{date:selected,...options});
           status.textContent='보기 전용 링크를 저장했어요.';
-          await refreshShare(id);
+          await refreshShare(id,journey);
         }
         if(mode==='revoke'){
           await window.DanyeoCloud.revoke(id);
           status.textContent='공유를 껐어요.';
-          await refreshShare(id);
+          await refreshShare(id,journey);
         }
         if(mode==='copy'){
           const input=form.querySelector('[data-share-url]');
@@ -255,9 +256,9 @@
       }finally{button.disabled=false;}
     };
     dialog.showModal();
-    if(share&&[...select.options].some(option=>option.value===share.date)) select.value=share.date;
+    if(share&&!journey&&[...select.options].some(option=>option.value===share.date)) select.value=share.date;
     renderPreview();
-    refreshShare(id);
+    refreshShare(id,journey);
   }
   function showShared(data,message){
     const root=document.getElementById('root');
