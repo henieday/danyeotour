@@ -64,7 +64,9 @@ window.DanyeoPlaces = (() => {
   }
   function categoryFor(place){
     const type=String(place.primaryType||'').toLowerCase();
-    if(/cafe|coffee|bakery/.test(type))return '카페';
+    if(/bakery|dessert|ice_cream|confectionery/.test(type))return '빵·디저트';
+    if(/cafe|coffee/.test(type))return '카페';
+    if(/hotel|lodging|hostel|resort|guest_house/.test(type))return '숙소';
     if(/restaurant|food|meal|bar/.test(type))return '식당';
     if(/store|shopping|market|mall/.test(type))return '쇼핑';
     if(/airport|station|transit|bus_stop/.test(type))return '교통';
@@ -102,7 +104,7 @@ window.DanyeoPlaces = (() => {
   function savedLabel(raw,id){const supplied=smartMapInfo(raw||'').name;return supplied&&!/^place_id:/i.test(supplied)?supplied:'지도 장소 · '+id.slice(-8);}
   function prepareSave(form,obj){
     const record=generated.get(form)||new Map();
-    for(const [name,item] of record){const c=form.elements.namedItem(name);if(obj[name]===item.value&&c?.dataset?.placeTouched!=='1'&&!(name==='category'&&form.dataset.categoryTouched))obj[name]=item.before;}
+    for(const [name,item] of record){const c=form.elements.namedItem(name);if(name!=='category'&&obj[name]===item.value&&c?.dataset?.placeTouched!=='1'&&!(name==='category'&&form.dataset.categoryTouched))obj[name]=item.before;}
     if(!String(obj.name||'').trim()&&obj.googlePlaceId){obj.name=savedLabel(obj.mapLink,obj.googlePlaceId);}
     return obj;
   }
@@ -139,7 +141,7 @@ window.DanyeoPlaces = (() => {
       writeField(form,'name',p.displayName);writeField(form,'place',p.displayName);writeField(form,'localName',localName);writeField(form,'localAddress',p.formattedAddress);
       const categoryControl=form.elements.namedItem('category');
       if(categoryControl&&!form.dataset.categoryTouched&&['기타','관광',''].includes(categoryControl.value)){
-        let cat=categoryFor(p);if(categoryControl.tagName==='SELECT'&&['식당','카페'].includes(cat))cat='식비';
+        let cat=categoryFor(p);if(categoryControl.tagName==='SELECT'&&['식당','카페','빵·디저트'].includes(cat))cat='식비';
         const choices=categoryControl.tagName==='SELECT'?Array.from(categoryControl.options):Array.from(form.querySelectorAll('input[name=category]'));
         if(choices.some(o=>o.value===cat)&&cat!==categoryControl.value){let record=generated.get(form);if(!record){record=new Map();generated.set(form,record);}record.set('category',{before:categoryControl.value,value:cat});categoryControl.value=cat;}
       }

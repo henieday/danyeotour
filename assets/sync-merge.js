@@ -60,7 +60,7 @@
       delete rest.start;
       delete rest.scheduleStartOffset;
     }else rest.scheduleStartOffset??=0;
-    if((Number.isInteger(rest.travelMinutes)||rest.inboundWindowMinutes>0)&&inboundFromId!==undefined){
+    if((Number.isInteger(rest.travelMinutes)||rest.inboundWindowMinutes>0||Number.isInteger(rest.manualGapMinutes))&&inboundFromId!==undefined){
       rest.inboundFromId=inboundFromId;
     }
     return rest;
