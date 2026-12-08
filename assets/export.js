@@ -10,13 +10,17 @@
     catch { return ''; }
   };
   let sharedDate='all';
+  function tableMarkup(data,days=data.days,nav=''){
+    return `<header class="export-title">${logoMarkup}<h1>${esc(data.title)}</h1><p>${esc(app.dateRange(data.start,data.end,data.dateStyle||'short'))}</p></header>${nav}<div class="trip-timetable shared-table" tabindex="0" aria-label="전체일정">${days.map(day=>`<section><h3>${esc(dateLabel(day.date,data))}</h3><table><thead><tr><th>시간</th><th>장소</th><th>메모</th></tr></thead><tbody>${day.rows.map(row=>`<tr${row.movement?' class="v51-table-leg"':''}><td>${esc(row.time)}</td><td>${mapHref(row.map)?`<a href="${esc(mapHref(row.map))}" target="_blank" rel="noopener noreferrer">${esc(row.name)}</a>`:esc(row.name)}${row.fixed?'<small class="timetable-fixed">고정</small>':''}</td><td>${esc(row.memo||'—')}</td></tr>`).join('')||'<tr><td colspan="3">일정 없음</td></tr>'}</tbody></table></section>`).join('')}</div>`;
+  }
   function scheduleMarkup(data) {
+    if(data.table) return tableMarkup(data);
     return `<header class="export-title">${logoMarkup}
       <h1>${esc(data.title)}</h1><p>${esc(app.dateRange(data.days.length===1?data.days[0].date:data.start,data.days.length===1?data.days[0].date:data.end,data.dateStyle||'short'))}</p></header>
       ${data.days.map(day=>`<section class="export-day"><h2>${esc(dateLabel(day.date,data))}</h2>
         ${day.rows.length?`<ol>${day.rows.map(row=>`<li><time>${esc(row.time)}</time>
           <div><strong>${data.journey&&Number.isInteger(row.visit)?`<span class="journey-visit-index">방문 ${row.visit}</span> `:''}${esc(row.name)}</strong>${row.place?`<p>${esc(row.place)}</p>`:''}
-          ${data.journey&&row.visited===true?'<p class="journey-visited">✓ 방문 완료</p>':''}
+          ${data.journey&&row.visited===true?'<p class="journey-visited">✓ 방문 완료</p>':data.journey&&row.skipped===true?'<p class="journey-skipped">건너뜀</p>':''}
           ${mapHref(row.map)?`<a href="${esc(mapHref(row.map))}" target="_blank" rel="noopener noreferrer">${data.journey?'길찾기':'지도 열기'}</a>`:''}
           ${row.cost?`<p>${esc(row.cost)}</p>`:''}${row.memo?`<p class="export-memo">${esc(row.memo)}</p>`:''}</div></li>`).join('')}</ol>`
           :'<p>아직 일정이 없어요.</p>'}</section>`).join('')||'<p>표시할 일정이 없어요.</p>'}`;
@@ -162,7 +166,7 @@
         <option value="all">전체 일정</option>
         ${data.days.map(day=>`<option value="${esc(day.date)}">${esc(dateLabel(day.date,data))}</option>`).join('')}
       </select></label>
-      ${journey?'<p class="hint">날짜별 일정, 방문 순서, 길찾기와 방문 완료 상태가 공개돼요.</p>':`<fieldset class="export-options"><legend>함께 표시할 정보</legend>
+      ${journey?'<p class="hint">날짜별 일정, 방문 순서, 길찾기와 방문 상태가 공개돼요.</p>':`<fieldset class="export-options"><legend>함께 표시할 정보</legend>
         <label><input name="place" type="checkbox" checked> 장소명</label>
         <label><input name="map" type="checkbox"> 지도 링크</label>
         <label><input name="cost" type="checkbox"> 비용</label><label><input name="memo" type="checkbox"> 메모</label></fieldset>
@@ -260,14 +264,33 @@
     renderPreview();
     refreshShare(id,journey);
   }
+  function printTable(id){const data=app.exportSchedule(id,'all',{table:true,memo:!app.isReadOnly?.()});if(data) printSchedule(data);}
+  function openTable(id){
+    if(app.isReadOnly?.()) return;
+    const data=app.exportSchedule(id,'all',{table:true});if(!data) return;
+    const previous=document.activeElement;
+    if(!dialog){dialog=document.createElement('dialog');dialog.id='export-dialog';dialog.className='danyeo-dialog';document.body.append(dialog);}
+    dialog.setAttribute('aria-label','전체일정 공유');dialog.innerHTML=`<form><header><h2>전체일정 공유</h2><button type="button" class="btn ghost" data-mode="close" aria-label="닫기">×</button></header><p class="hint">링크를 가진 사람은 로그인 없이 일정을 확인할 수 있어요. 서버 저장 후 자동 반영돼요.</p><label><input type="checkbox" name="memo"> 메모도 공개하기</label><p class="hint">메모에 개인정보가 없는지 확인해 주세요.</p><div data-controls></div><details><summary>공유 화면 미리보기</summary><div data-preview></div></details><p role="status" data-message></p></form>`;
+    const form=dialog.querySelector('form'),memo=form.elements.memo,controls=form.querySelector('[data-controls]'),message=form.querySelector('[data-message]');
+    const cloud=window.DanyeoCloud;const existing=cloud?.link(id);memo.checked=existing?.table===true&&existing.memo===true;
+    const prefs=()=>({date:'all',table:true,memo:memo.checked});
+    const refresh=()=>{const link=cloud?.link(id);controls.innerHTML=!cloud?.status()?.ready?'<button type="button" class="btn ghost" data-mode="settings">동기화 설정 열기</button>':link?`<label>공유 링크<input readonly value="${esc(link.url)}" data-url></label><div class="flexgap"><button type="button" class="btn" data-mode="copy">링크 복사</button><a class="btn ghost" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">열기</a><button type="button" class="btn ghost" data-mode="publish">공개 설정 저장</button><button type="button" class="btn ghost" data-mode="revoke">공유 끄기</button></div>${link.table!==true?'<p class="hint">기존 링크를 전체일정 표로 변경하려면 공개 설정을 저장하세요.</p>':''}`:'<button type="button" class="btn" data-mode="publish">공유 링크 만들기</button>';form.querySelector('[data-preview]').innerHTML=tableMarkup(app.exportSchedule(id,'all',prefs()));};
+    form.onsubmit=e=>e.preventDefault();memo.onchange=refresh;dialog.onclose=()=>previous?.focus();dialog.onclick=async e=>{const b=e.target.closest('[data-mode]');if(!b)return;const mode=b.dataset.mode;if(mode==='close'){dialog.close();return;}if(mode==='settings'){dialog.close();app.openSettings();return;}b.disabled=true;try{if(mode==='publish'){await cloud.publish(id,prefs());message.textContent='공유 링크를 저장했어요.';refresh();}if(mode==='revoke'){await cloud.revoke(id);message.textContent='공유를 껐어요.';refresh();}if(mode==='copy'){const field=form.querySelector('[data-url]');field.select();if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(field.value);message.textContent='링크를 복사했어요.';}else message.textContent='선택한 링크를 복사해 주세요.';}}catch(error){message.textContent=error.message||'다시 시도해 주세요.';}finally{b.disabled=false;}};
+    refresh();dialog.showModal();
+  }
   function showShared(data,message){
     const root=document.getElementById('root');
     root.className='shared-schedule';
     if(!data){
-      sharedDate='all';
+      root.onclick=null;sharedDate='all';
       root.innerHTML=`<header class="export-title">${logoMarkup}<p role="status">${esc(message)}</p></header>`;
       return;
     }
+    if(data.table){
+      if(sharedDate!=='all'&&!data.days.some(d=>d.date===sharedDate)) sharedDate='all';
+      const draw=()=>{const nav=`<nav class="shared-date-tabs" aria-label="일정 날짜"><button type="button" data-date="all" aria-pressed="${sharedDate==='all'}">전체</button>${data.days.map(d=>`<button type="button" data-date="${esc(d.date)}" aria-pressed="${sharedDate===d.date}">${esc(dateLabel(d.date,data))}</button>`).join('')}</nav>`;root.innerHTML=`${tableMarkup(data,sharedDate==='all'?data.days:data.days.filter(d=>d.date===sharedDate),nav)}<p class="hint">${data.updatedAt?`최근 업데이트 · ${esc(data.updatedAt)}`:'서버 저장 후 일정이 자동 갱신됩니다.'}</p>`;};draw();root.onclick=e=>{const b=e.target.closest('[data-date]');if(b){sharedDate=b.dataset.date;draw();}};return;
+    }
+    root.onclick=null;
     // Older share links may have a foreign amount after or in place of the won amount.
     const days=data.days.map(day=>({...day,rows:day.rows.map(row=>{
       const cost=typeof row.cost==='string'?row.cost.split(' · ')[0]:'';
@@ -284,5 +307,5 @@
       root.querySelector('#shared-days').innerHTML=scheduleMarkup({...data,days:sharedDate==='all'?days:days.filter(day=>day.date===sharedDate)});
     };
   }
-  window.DanyeoExport={open,showShared};
+  window.DanyeoExport={open,showShared,openTable,printTable};
 })();

@@ -2,11 +2,11 @@
 
 const base = new URL(self.registration.scope);
 const cachePrefix = 'danyeo-web:' + base.pathname + ':';
-const cacheName = cachePrefix + '16';
+const cacheName = cachePrefix + '557';
 const preload = [
-  './index.html', './assets/styles.css?v=18', './assets/app.js?v=23',
-  './assets/export.js?v=6', './assets/sync-merge.js', './assets/cloud.js?v=6',
-  './assets/firebase-config.js', './assets/danyeo-logo-horizontal.png',
+  './index.html', './assets/styles.css?v=557', './assets/app.js?v=557', './assets/places.js?v=5',
+  './assets/export.js?v=8', './assets/sync-merge.js', './assets/cloud.js?v=13',
+  './assets/firebase-config.js', './assets/maps-config.js', './assets/danyeo-logo-horizontal.png',
   './assets/danyeo-wordmark.png', './assets/danyeo-symbol.png', './assets/favicon.ico',
   './assets/danyeo-icon-512.png', './assets/danyeo-icon-180.png',
   './assets/splash-v6/body.png', './assets/splash-v6/rays.png', './assets/splash-v6/logo.png',
@@ -14,11 +14,32 @@ const preload = [
 ];
 const assetPaths=new Set(preload.map(path=>new URL(path,base).pathname));
 const index=new URL('./index.html',base);
+const sdkOrigin='https://www.gstatic.com';
+const sdkPath=/^\/firebasejs\/13\.4\.0\/[a-z0-9.-]+\.js$/i;
+const sdkFiles=['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(name=>new URL('/firebasejs/13.4.0/'+name,sdkOrigin));
+function isSDK(url){return url.origin===sdkOrigin&&sdkPath.test(url.pathname);}
+async function prepareOfflineSDK(cache){
+  // Copy existing cached SDK modules before the new worker removes previous app caches.
+  for(const name of await caches.keys()){
+    if(!name.startsWith(cachePrefix)||name===cacheName) continue;
+    const old=await caches.open(name);
+    for(const request of await old.keys()) if(isSDK(new URL(request.url))){
+      const response=await old.match(request);if(response?.ok) await cache.put(request,response).catch(()=>{});
+    }
+  }
+  await Promise.allSettled(sdkFiles.map(async url=>{
+    if(await cache.match(url.href)) return;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
+    try{const request=new Request(url.href,{mode:'cors',credentials:'omit',cache:'reload',signal:controller.signal});const response=await fetch(request);if(response.ok) await cache.put(url.href,response);}
+    finally{clearTimeout(timer);}
+  }));
+}
 
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(cacheName);
     await cache.addAll(preload.map(path=>new Request(new URL(path,base),{cache:'reload'})));
+    await prepareOfflineSDK(cache).catch(()=>{});
     await self.skipWaiting();
   })());
 });
@@ -63,11 +84,11 @@ self.addEventListener('fetch',event=>{
       return;
     }
     if(!assetPaths.has(url.pathname)||url.pathname===index.pathname) return;
-    event.respondWith(url.pathname.endsWith('/firebase-config.js')
+    event.respondWith((url.pathname.endsWith('/firebase-config.js')||url.pathname.endsWith('/maps-config.js'))
       ?networkFirst(request,url.href):staticResponse(request,url));
     return;
   }
-  if(url.origin==='https://www.gstatic.com'&&/^\/firebasejs\/13\.4\.0\/[a-z0-9.-]+\.js$/i.test(url.pathname)){
+  if(isSDK(url)){
     event.respondWith(staticResponse(request,url));
   }
 });

@@ -14,10 +14,11 @@ service cloud.firestore {
     match /danyeoUsers/{uid}/states/travel {
       allow get: if administrator() && owner(uid);
       allow create, update: if administrator() && owner(uid)
-        && request.resource.data.keys().hasOnly(['revision', 'count', 'shares', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['revision', 'count', 'shares', 'audience', 'updatedAt'])
         && revision(request.resource.data.revision)
         && request.resource.data.count is int
         && request.resource.data.count >= 1 && request.resource.data.count <= 40
+        && request.resource.data.audience == 'companion-v1'
         && request.resource.data.shares is map && request.resource.data.shares.size() <= 20
         && request.resource.data.updatedAt == request.time;
       match /parts/{part} {
@@ -42,18 +43,20 @@ service cloud.firestore {
       }
     }
     match /danyeoPublished/current {
-      allow read: if true;
+      allow get: if administrator();
       allow create, update: if administrator()
-        && request.resource.data.keys().hasOnly(['revision', 'count', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['revision', 'count', 'audience', 'updatedAt'])
+        && request.resource.data.audience == 'companion-v1'
         && revision(request.resource.data.revision)
         && request.resource.data.count is int
         && request.resource.data.count >= 1 && request.resource.data.count <= 40
         && request.resource.data.updatedAt == request.time;
       match /parts/{part} {
-        allow read: if true;
+        allow get: if administrator();
         allow delete: if administrator() && part.matches('^([0-9]|[1-3][0-9])$');
         allow create, update: if administrator() && part.matches('^([0-9]|[1-3][0-9])$')
-          && request.resource.data.keys().hasOnly(['revision', 'text'])
+          && request.resource.data.keys().hasOnly(['revision', 'text', 'audience'])
+          && request.resource.data.audience == 'companion-v1'
           && revision(request.resource.data.revision)
           && request.resource.data.text is string && request.resource.data.text.size() <= 150000;
       }
