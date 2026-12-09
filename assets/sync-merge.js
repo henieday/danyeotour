@@ -79,13 +79,15 @@
     }
     return result;
   }
-  function merge(base,local,remote,choices={}){
-    const conflicts=[];
+  function merge(base,local,remote,choices={},options={}){
+    const conflicts=[],automatic=[];
+    const safeFields=new Set(["memo","name","durationMinutes","travelMinutes","travelMemo","manualGapMinutes","area","category","localName","localAddress","priority","tags","link","mapLink","text"]);
     const priority=(ancestor,here,there)=>equal(here,there)?0:
       ancestor!==unknown&&equal(ancestor,here)?1:ancestor!==unknown&&equal(ancestor,there)?0:-1;
     function conflict(path,topic,ancestor,here,there,localText,remoteText){
       const id=JSON.stringify(path);
       const choice=choices[id];
+      if(choice===undefined&&options.remoteWins&&ancestor!==unknown&&ancestor!==undefined&&here!==undefined&&there!==undefined&&safeFields.has(path.at(-1))){automatic.push({id,topic,local:localText??preview(here,there,ancestor),remote:remoteText??preview(there,here,ancestor)});return there;}
       if(choice!=='local'&&choice!=='remote'){
         conflicts.push({id,topic,local:localText??preview(here,there,ancestor),remote:remoteText??preview(there,here,ancestor)});
       }
@@ -99,6 +101,13 @@
       const keys=listed([...Object.keys(here),...Object.keys(there)]).filter(key=>!skip.includes(key));
       return Object.fromEntries(keys.map(key=>[key,unit(valueAt(ancestor,key),here[key],there[key],[...path,key],topic+' · '+(labels[key]||key))]).filter(([,v])=>v!==undefined));
     }
+    function mergeRow(ancestor,here,there,path,topic){
+      const state=priority(ancestor,here,there);
+      if(state>=0)return state===1?there:here;
+      if(!record(ancestor)||!record(here)||!record(there))return conflict(path,topic,ancestor,here,there);
+      if([ancestor,here,there].some(r=>r.fixed||r.visited||r.reservationStatus||r.reservationLink||r.bookingEventRef||r.paymentTracked||Number.isFinite(r.actualTotal))&&path.includes('itinerary'))return conflict(path,topic,ancestor,here,there);
+      return fields(ancestor,here,there,path,topic);
+    }
     function byItem(ancestor,here,there,path,topic,apply){
       const a=mapById(ancestor),l=mapById(here),r=mapById(there);
       const ids=listed([...l.keys(),...r.keys()]);
@@ -106,7 +115,7 @@
         const before=ancestor===unknown?unknown:a.get(id),left=l.get(id),right=r.get(id);
         const item=rowLabel(left,right,before);
         const name=typeof topic==='function'?topic(item):`${topic}${item?' · '+(item.name||item.title||item.carrier||item.text):''}`;
-        return apply?apply(before,left,right,[...path,id],name):unit(before,left,right,[...path,id],name);
+        return apply?apply(before,left,right,[...path,id],name):options.remoteWins?mergeRow(before,left,right,[...path,id],name):unit(before,left,right,[...path,id],name);
       }).filter(value=>value!==undefined);
     }
     function timeOrder(before,here,there,ids,path,topic,names){
@@ -224,7 +233,7 @@
     return {data:{...metadata,version:6,
       settings:fields(valueAt(ancestor,'settings'),local.settings||{},remote.settings||{},['settings'],'설정'),
       trips:byItem(valueAt(ancestor,'trips'),local.trips,remote.trips,['trips'],item=>item?.title||'여행',trip),
-      savedAt:local.savedAt||remote.savedAt},conflicts};
+      savedAt:local.savedAt||remote.savedAt},conflicts,automatic};
   }
   window.DanyeoMerge={merge};
 })();

@@ -8,6 +8,8 @@ const travelStatuses = [
   ['wishlist','가고 싶은 여행']
 ];
 const travelStatusLabel = Object.fromEntries(travelStatuses);
+const placePriorities = [['must','필수'],['prefer','가급적'],['candidate','후보']];
+const placePriorityLabel = Object.fromEntries(placePriorities);
 const routeOptions = [['walking','도보'],['transit','대중교통'],['driving','자동차']];
 const transportOptions = [...routeOptions,['taxi','택시'],['subway','지하철'],['bus','버스'],['train','기차'],['flight','비행기'],['other','기타']];
 const costOptions = [['person','1인'],['total','참여자 전체']];
@@ -64,9 +66,7 @@ function tripCard(t,highlight=false,today=localToday()) {
         <div class="cover-arrow" aria-hidden="true">↗</div>
       </div>
     </button>
-    <button class="cover-edit" type="button" data-act="edit-cover" data-id="${E(t.id)}" aria-label="${E(t.title)} 커버 편집">
-      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 6 4 4M5 19l4-.8L20 7l-3-3L6 15z"/></svg>커버 편집
-    </button>
+    <details class="cover-edit cover-actions"><summary aria-label="${E(t.title)} 여행 관리">✎</summary><div class="cover-action-list"><button type="button" data-act="edit-cover" data-id="${E(t.id)}">편집</button><button type="button" data-act="duplicate-trip" data-id="${E(t.id)}">복제</button><button type="button" class="danger" data-act="trash-trip" data-id="${E(t.id)}">삭제</button></div></details>
     ${ongoing?`<button class="btn soft trip-today-link" type="button" data-act="open-today" data-id="${E(t.id)}" aria-label="${E(t.title)} 오늘 일정 보기">오늘 일정 보기</button>`:''}
   </article>`;
 }
@@ -91,22 +91,25 @@ function travelListStatePanel(ui,{hasTrips=false}={}){
   </div></section>`;
 }
 function ensureVisibleTravelFilter(){
-  if(!state.trips.length||state.trips.some(t=>effectiveTripStatus(t)===statusFilter)) return;
-  const selected=trip();statusFilter=selected?effectiveTripStatus(selected):effectiveTripStatus(state.trips[0]);
+  if(homeNav==='home')statusFilter='planning';
 }
+function activeTrips(){return state.trips.filter(t=>!t.deletedAt);}
 function home() {
+  if(homeNav==='home')statusFilter='planning';
   const ui=travelListStatus();
-  if(!state.trips.length) return `<div class="intro home-intro collection-intro"><h1 class="h1">내 여행</h1></div>${travelListStatePanel(ui)}`;
+  if(!activeTrips().length&&(ui.listState!=="ready"||ui.readOnly||homeNav==='home')) return `<div class="intro home-intro collection-intro"><h1 class="h1">내 여행</h1></div>${travelListStatePanel(ui)}`;
   const localDays=new Map(state.trips.map(t=>[t.id,plannerLocalClock(t).date]));
   const grouped=Object.fromEntries(travelStatuses.map(([id])=>[id,[]]));
-  for(const trip of state.trips) grouped[effectiveTripStatus(trip,localDays.get(trip.id))].push(trip);
-  const active=grouped[statusFilter];
-  if(statusFilter==='planning') active.sort((a,b)=>{
+  for(const trip of activeTrips()) grouped[effectiveTripStatus(trip,localDays.get(trip.id))].push(trip);
+  const query=travelQuery.trim().toLocaleLowerCase('ko');
+  const active=(grouped[homeNav==='home'?'planning':statusFilter]||[]).filter(t=>!query||[t.title,t.country,t.cities,t.wishNote].join(' ').toLocaleLowerCase('ko').includes(query));
+  if(homeNav==='home'||statusFilter==='planning') active.sort((a,b)=>{
     const priority=trip=>!hasTravelDates(trip)?2:trip.start<=localDays.get(trip.id)?0:1;
     const order=priority(a)-priority(b);
     if(order) return order;
     return priority(a)===0?b.start.localeCompare(a.start):(a.start||'9999').localeCompare(b.start||'9999');
   });
+  if(statusFilter==='wishlist') active.sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
   if(statusFilter==='done') active.sort((a,b)=>(b.end||'').localeCompare(a.end||''));
   const isWish = statusFilter==='wishlist';
   const createLabel = isWish?'가고 싶은 여행 추가':statusFilter==='done'?'다녀온 여행 추가':'여행 만들기';
@@ -119,8 +122,9 @@ function home() {
   <div class="home-overview collection-counts" ${ui.listState!=='ready'?'aria-label="기기에 남은 여행 목록"':''}>${travelStatuses.map(([id,label])=>`<button class="overview-item ${statusFilter===id?'is-current':''}" data-act="filter" data-id="${id}" aria-pressed="${statusFilter===id}"><span>${label}</span><strong>${ui.listState!=='ready'&&counts[id]===0?'—':counts[id]}</strong></button>`).join('')}</div>
   <section aria-labelledby="travel-list-title">
     <h2 class="visually-hidden" id="travel-list-title">여행 목록</h2>
+    <div class="travel-search"><label class="visually-hidden" for="travel-search">여행 검색</label><input class="field" id="travel-search" type="search" placeholder="여행명·국가·도시 검색" value="${E(travelQuery)}"><span class="hint" role="status">${query?`${active.length}개 검색됨`:''}</span></div>
     <div class="cards travel-list">${active.map((trip,index)=>tripCard(trip,statusFilter==='planning'&&index===0,localDays.get(trip.id))).join('')}</div>
-    ${active.length?'':`<div class="empty collection-empty"><img src="${DANYEO_SYMBOL}" alt="" width="443" height="539"><p>${ui.listState==='ready'?empty[statusFilter]:'이 기기에는 해당 여행이 표시되지 않아요. 서버 목록을 확인해 주세요.'}</p></div>`}
+    ${active.length?'':`<div class="empty collection-empty"><img src="${DANYEO_SYMBOL}" alt="" width="443" height="539"><p>${query?'검색 조건에 맞는 여행이 없어요.':ui.listState==='loading'?'서버의 최신 여행을 확인하고 있어요.':ui.listState==='error'?'마지막 저장 목록에는 이 카테고리의 여행이 없어요. 연결 후 다시 확인해 주세요.':empty[statusFilter]}</p></div>`}
     <div class="list-actions" data-edit-only><button class="btn create-trip journey-add" data-act="add-trip"><span class="plus-symbol" aria-hidden="true">＋</span> ${createLabel}</button></div>
   </section>`;
 }
@@ -170,7 +174,7 @@ function saveTripForm(t,obj,id) {
     updateDefaultBookingGroups(t);
     state.trips=previous.map(travel=>travel.id===id?t:travel);
   } else {
-    t={id:newId('trip-'),...obj,cover:'',flights:[],hotels:[],itinerary:[],places:[],extras:[],scenarios:[],checks:[]};
+    t={id:newId('trip-'),createdAt:new Date().toISOString(),...obj,cover:'',flights:[],hotels:[],itinerary:[],places:[],extras:[],scenarios:[],checks:[]};
     initTrip(t);
     state.trips=[t,...previous];
   }
@@ -244,7 +248,7 @@ function compareTripDates(a,b) {
 function calendarTrips(month) {
   const first=month+'-01', after=shiftCalendar(month,1)+'-01';
   return state.trips
-    .filter(t=>t.status!=='wishlist' && hasTravelDates(t) && t.start<after && t.end>=first)
+    .filter(t=>!t.deletedAt&&t.status!=='wishlist' && hasTravelDates(t) && t.start<after && t.end>=first)
     .sort(compareTripDates);
 }
 function calendarCell(date,month,trips,today) {
@@ -265,7 +269,7 @@ function calendarAgendaRow(trip,today) {
   </button>`;
 }
 function calendarAgenda(monthTrips,today) {
-  const upcoming=state.trips.filter(trip=>isActiveTravel(trip,today)).sort(compareTripDates);
+  const upcoming=activeTrips().filter(trip=>isActiveTravel(trip,today)).sort(compareTripDates);
   const others=monthTrips.filter(trip=>!isActiveTravel(trip,today)
     && (!calendarDay || (trip.start<=calendarDay && trip.end>=calendarDay)));
   const contextLabel=calendarDay ? W.date(calendarDay)+' 여행' : '보고 있는 달의 다른 여행';
@@ -402,7 +406,7 @@ function coverDialog() {
   const t=state.trips.find(x=>x.id===modal.id);
   return `<div class="modal-cover"><div class="modal cover-dialog" role="dialog" aria-modal="true" aria-labelledby="cover-title">
     <button class="close" type="button" data-act="close" aria-label="닫기">×</button>
-    <h3 id="cover-title" tabindex="-1">커버 편집</h3><p>${E(t.title)}</p>
+    <h3 id="cover-title" tabindex="-1">여행 및 커버 편집</h3><p>${E(t.title)}</p>
     <form id="cover-form">
       <div class="cover-preview tripcover ${E(t.cover)}">
         <img id="cover-preview-photo" class="trip-photo" alt="커버 이미지 미리보기" ${modal.photo?`src="${modal.photo}"`:'hidden'} style="object-position:center ${modal.position}">
@@ -410,6 +414,7 @@ function coverDialog() {
       </div>
       <div class="cover-fields"><label class="fgroup" for="cover-file">이미지 파일 <input id="cover-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <label class="fgroup" for="cover-position">사진 위치 <select id="cover-position" ${modal.photo?'':'disabled'}>${pairsOptions(photoPositions,modal.position)}</select></label></div>
+      ${tripForm(t)}
       <p id="cover-feedback" class="hint" role="status">JPG, PNG, WebP · 최대 20MB</p>
       <div class="modalactions"><button class="btn ghost cover-reset" type="button" data-act="reset-cover" ${modal.photo?'':'hidden'}>기본 커버로</button><button class="btn ghost" type="button" data-act="close">취소</button><button class="btn" type="submit">저장</button></div>
     </form></div></div>`;
@@ -477,15 +482,11 @@ async function chooseCoverFile(input) {
 function saveCover() {
   const t=state.trips.find(x=>x.id===modal.id);
   if (!t) return;
-  const previous={photo:t.coverPhoto,position:t.coverPosition};
-  t.coverPhoto=modal.photo;
-  t.coverPosition=modal.position;
-  if (!save()) {
-    t.coverPhoto=previous.photo;
-    t.coverPosition=previous.position;
-    document.getElementById('cover-feedback').textContent='브라우저에 이미지를 저장하지 못했어요. 저장 공간을 확인해 주세요.';
-    return;
-  }
+  const f=document.getElementById('cover-form'),v=new FormData(f),status=v.get('status');
+  const obj={title:String(v.get('title')||'').trim(),country:String(v.get('country')||'').trim(),cities:String(v.get('cities')||'').trim(),people:Number(v.get('people')),status,wishNote:String(v.get('wishNote')||'').trim(),start:status==='wishlist'?t.start:String(v.get('start')||''),end:status==='wishlist'?t.end:String(v.get('end')||''),coverPhoto:modal.photo,coverPosition:modal.position};
+  if(!obj.title||!Number.isInteger(obj.people)||obj.people<1||(status!=='wishlist'&&(!isDate(obj.start)||!isDate(obj.end)||obj.start>obj.end))){document.getElementById('cover-feedback').textContent='여행 이름, 인원, 날짜를 확인해 주세요.';return;}
+  if(status!=='wishlist'&&outsideItinerary(t,obj.start,obj.end).length&&!window.confirm('새 여행 기간 밖의 일정은 삭제하지 않고 보관합니다. 기간을 변경할까요?'))return;
+  if(!saveTripForm(t,obj,t.id)){document.getElementById('cover-feedback').textContent=saveIssue||'저장하지 못했어요.';return;}
   modal=null;
   render();
   toast('커버를 저장했어요.');
@@ -1048,8 +1049,8 @@ function settingsPage() {
         <button type="button" class="btn ${startAnimation?'soft':'ghost'}" data-act="toggle-splash" aria-pressed="${startAnimation}" aria-labelledby="splash-setting-label" aria-describedby="splash-setting-hint">${startAnimation?'켜짐':'꺼짐'}</button>
       </div>
       <button class="btn" type="submit">저장</button><p id="settings-save-error" class="form-error" role="alert"></p></section>
-    <section class="panel"><h2 class="heading">저장 정보</h2><p>${storageFailed?'브라우저 저장을 사용할 수 없어요. 변경 내용을 백업으로 내려받을 수 있어요.':window.DanyeoCloud?.status().ready?'이 계정의 여행을 클라우드와 동기화해요.':'변경 사항은 현재 브라우저에 저장돼요.'}</p><p class="muted">마지막 저장 ${state.savedAt && Number.isFinite(Date.parse(state.savedAt)) ? E(new Date(state.savedAt).toLocaleString('ko-KR')) : '기록 없음'}</p></section>
-    <details class="panel v52-advanced"><summary>데이터 관리</summary><p class="hint">여행, 일정, 예약 메모, 준비물과 설정을 백업하거나 복원해요.</p><label class="entry-backup-choice"><input type="checkbox" id="entry-backup-images"> 입국 준비 이미지도 백업에 포함</label><div class="flexgap"><button class="btn ghost" type="button" data-act="export">백업 내보내기</button><button class="btn ghost" type="button" data-act="restore">백업에서 복원</button></div><input id="backup-file" type="file" accept=".json,application/json" hidden><p class="hint" id="backup-feedback" role="status"></p></details></form>${cloudReadOnly?'':`<h2 class="v556-section-label">공유 및 연결</h2>${window.DANYEO_FIREBASE_CONFIG?.privateHome?'<p class="hint">전체일정 탭에서 여행별 열람 링크를 공유해 주세요.</p>':`<details class="v556-settings-disclosure"><summary>동행자 공개 설정</summary>${companionSettings()}</details>`}<details class="v556-settings-disclosure"><summary>Google 지도 연결 <small>${window.DanyeoPlaces?.configured?.()?'키 등록됨':'미등록'}</small></summary>${window.DanyeoPlaces?.settings()||''}</details>`}</div>`;
+    <section class="panel"><h2 class="heading">저장 정보</h2><p>${storageFailed?'브라우저 저장을 사용할 수 없어요. 변경 내용을 백업으로 내려받을 수 있어요.':window.DanyeoCloud?.status().ready?'이 계정의 여행을 클라우드와 동기화해요.':'변경 사항은 현재 브라우저에 저장돼요.'}</p><p class="muted">마지막 서버 확인 ${window.DanyeoCloud?.status().lastSync?E(new Date(window.DanyeoCloud.status().lastSync).toLocaleString('ko-KR')):'기록 없음'}</p><p class="muted">마지막 변경 ${state.savedAt && Number.isFinite(Date.parse(state.savedAt)) ? E(new Date(state.savedAt).toLocaleString('ko-KR')) : '기록 없음'}</p></section>
+    <details class="panel v52-advanced"><summary>데이터 관리</summary><p class="hint">여행, 일정, 예약 메모, 준비물과 설정을 백업하거나 복원해요.</p><label class="entry-backup-choice"><input type="checkbox" id="entry-backup-images"> 입국 준비 이미지도 백업에 포함</label><div class="flexgap"><button class="btn ghost" type="button" data-act="export">백업 내보내기</button><button class="btn ghost" type="button" data-act="restore">백업에서 복원</button></div><input id="backup-file" type="file" accept=".json,application/json" hidden><p class="hint" id="backup-feedback" role="status"></p></details>${cloudReadOnly?'':`<details class="panel"><summary>삭제한 여행</summary>${state.trips.filter(t=>t.deletedAt).map(t=>`<div class="info-row"><span>${E(t.title)}</span><button class="btn ghost" type="button" data-act="restore-deleted-trip" data-id="${E(t.id)}">복원</button></div>`).join('')||'<p class="hint">삭제한 여행이 없어요.</p>'}</details>`}</form>${cloudReadOnly?'':`<h2 class="v556-section-label">공유 및 연결</h2>${window.DANYEO_FIREBASE_CONFIG?.privateHome?'<p class="hint">전체일정 탭에서 여행별 열람 링크를 공유해 주세요.</p>':`<details class="v556-settings-disclosure"><summary>동행자 공개 설정</summary>${companionSettings()}</details>`}<details class="v556-settings-disclosure"><summary>Google 지도 연결 <small>${window.DanyeoPlaces?.configured?.()?'키 등록됨':'미등록'}</small></summary>${window.DanyeoPlaces?.settings()||''}</details>`}</div>`;
 }
 // Compare a backup against the exact currently displayed snapshot. Missing trips never imply deletion.
 const restoreFieldNames={title:'여행 이름',country:'국가',cities:'도시',start:'시작 시간/날짜',end:'종료 시간/날짜',people:'인원',itinerary:'일정',places:'장소',flights:'항공',hotels:'숙박',flightGroups:'항공 그룹',staySegments:'숙박 그룹',extras:'비용',tasks:'할 일',packing:'준비물',entryPrep:'입국 준비',name:'이름',memo:'메모',durationMinutes:'체류시간(분)',travelMinutes:'이동시간(분)',date:'날짜',total:'전체 금액',per:'1인 금액',selected:'선택',done:'완료',fixed:'고정 일정',scheduleDays:'하루 시작 시간',images:'첨부 이미지',dateStyle:'날짜 표시',timeStyle:'시간 표시'};
@@ -1137,7 +1138,7 @@ function previewBackup(source){
         if(!stillCurrent()){note.textContent='비교 후 데이터가 변경됐어요. 다시 검토해 주세요.';return;}
         if(!storeV6(next)){showTravelSaveError(note);return;}
         state=next;selectedPlannerPlaces.clear();placePickupDate='';resetBudgetDetails();
-        if(!state.trips.some(t=>t.id===current)) current=state.trips[0]?.id||'';
+        if(!state.trips.some(t=>t.id===current)) current=activeTrips()[0]?.id||'';
         modal=null;dialog.close();render();toast('선택한 백업 변경을 적용했어요.');
       });
     }catch(error){note.textContent=error.message||'복원하지 못했어요. 원본은 유지돼요.';}
@@ -1190,6 +1191,7 @@ function journeyDayLabel(t,date,{short=false}={}) {
   return calendar;
 }
 function settingsAction() {
+  if(page!=='settings') settingsFromTrip=page==='detail'&&!!trip();
   page = 'settings';
   modal = null;
   window.scrollTo(0,0);
@@ -1197,13 +1199,16 @@ function settingsAction() {
 const seed={trips:[]};
 let storageFailed=false;
 let saveIssue='',failedTravelDraft=null;
-const companionPreview=new URLSearchParams(location.search).has('companion-preview');
-let cloudReadOnly=companionPreview||!!window.DANYEO_FIREBASE_CONFIG?.projectId;
+const companionPreview=new URLSearchParams(location.search).has('companion-preview')&&window.parent!==window;
+const privateEntry=!!window.DANYEO_FIREBASE_CONFIG?.privateHome||document.documentElement?.dataset?.danyeoPrivate==='1';
+let cloudReadOnly=companionPreview||privateEntry||!!window.DANYEO_FIREBASE_CONFIG?.projectId;
 let localStoredText=localTravelText(),localTravelBase;
 let state=cloudReadOnly?{version:6,trips:[],settings:{...prefDefaults}}:loadV6();
+let homeNav='home',settingsFromTrip=false;
 let page='home',current=state.trips[0]?.id||'',tab='summary',day='',scheduleView='board',
-  statusFilter='planning',modal=null,placeQuery='',tableDayFilter='all',prepView='entry';
+  statusFilter='planning',modal=null,travelQuery='',placeQuery='',tableDayFilter='all',prepView='entry';
 let plannerGroup='all',plannerOverviewMode='grid',plannerLibraryOpen=!window.matchMedia?.('(max-width:767px)').matches;
+let plannerUndoStack=[];
 let initialSnapshotLoaded=false;
 let restoredViewScope='';
 function viewPreferenceKey(){
@@ -1220,11 +1225,10 @@ function restoreTravelView(){
   restoredViewScope=key;
   try{
     const v=JSON.parse(localStorage.getItem(key)||'null');if(!v)return;
-    const t=state.trips.find(x=>x.id===v.current);
+    const t=activeTrips().find(x=>x.id===v.current);
     if(!t)return;
     current=t.id;
-    if(v.page!=='detail')return;
-    page='detail';
+    page='home';
     const allowed=['before','during','after'].flatMap(stage=>tripDetailTabs(t,stage).map(([id])=>id));
     tab=allowed.includes(v.tab)?v.tab:'plan';
     day=isDate(v.day)&&v.day>=t.start&&v.day<=t.end?v.day:t.start;
@@ -1337,6 +1341,7 @@ function recalculateItineraryDay(t,date,ordered,start=itineraryDayStart(t,date),
       inboundFromId:previous?.id??null,travelMinutes:leg.travelMinutes,inboundWindowMinutes:manualGap===null?leg.windowMinutes:Math.max(0,manualGap)+(leg.travelMinutes??0),
       ...(manualGap!==null||item.manualGapMinutes!==undefined?{manualGapMinutes:manualGap}:{}),
       travelMode:item.inboundFromId!==undefined&&item.inboundFromId!==(previous?.id??null)?'':item.travelMode||'',
+      ...(item.inboundFromId!==undefined&&item.inboundFromId!==(previous?.id??null)?{routeOrigin:'',routeDestination:''}:{}),
       ...(item.travelMemo!==undefined?{travelMemo:item.inboundFromId!==undefined&&item.inboundFromId!==(previous?.id??null)?'':item.travelMemo}:{}),
       scheduleStartOffset:Math.floor(from/1440),scheduleEndOffset:Math.floor(to/1440)};
   });
@@ -1603,7 +1608,7 @@ function resizeItinerary(t,date,id,duration,focusId='planner-duration-'+id) {
   toast('체류시간을 변경했어요.','success',undo());
   return true;
 }
-function setPlannerTravelMinutes(t,date,id,minutes,clearWindow=false,travelMode,travelMemo) {
+function setPlannerTravelMinutes(t,date,id,minutes,clearWindow=false,travelMode,travelMemo,stations) {
   if(cloudReadOnly) return false;
   if(minutes!==null&&(!Number.isInteger(minutes)||minutes<0||minutes>1440)) return false;
   const rows=scheduleGroup(t,date),index=rows.findIndex(item=>item.id===id);
@@ -1615,9 +1620,9 @@ function setPlannerTravelMinutes(t,date,id,minutes,clearWindow=false,travelMode,
   const newWindow=clearWindow?0:wait?wait+(minutes??0):0;
   const memo=travelMemo===undefined?(rows[index].inboundFromId===undefined||rows[index].inboundFromId===previous.id?rows[index].travelMemo||'':''):String(travelMemo).trim().slice(0,500);
   let undo=null;
-  if(leg.travelMinutes!==minutes||clearWindow&&(leg.windowMinutes||Number.isInteger(rows[index].manualGapMinutes))||rows[index].travelMode!==nextMode||memo!==(rows[index].travelMemo||'')){
+  if(leg.travelMinutes!==minutes||clearWindow&&(leg.windowMinutes||Number.isInteger(rows[index].manualGapMinutes))||rows[index].travelMode!==nextMode||memo!==(rows[index].travelMemo||'')||stations&&(stations.routeOrigin!==(rows[index].routeOrigin||'')||stations.routeDestination!==(rows[index].routeDestination||''))){
     undo=capturePlannerUndo(t);
-    rows[index]={...rows[index],travelMinutes:minutes,travelMode:nextMode,travelMemo:minutes===null?'':memo,inboundFromId:previous.id,inboundWindowMinutes:newWindow,...(clearWindow?{manualGapMinutes:null}:{})};
+    rows[index]={...rows[index],travelMinutes:minutes,travelMode:nextMode,travelMemo:minutes===null?'':memo,...(stations||{}),inboundFromId:previous.id,inboundWindowMinutes:newWindow,...(clearWindow?{manualGapMinutes:null}:{})};
     const start=itineraryDayStart(t,date),days={...t.scheduleDays,[date]:itineraryClock(start)};
     if(!commitPlannerDay(t,date,recalculateItineraryDay(t,date,rows,start,index),days)){
       toast('브라우저에 일정을 저장하지 못했어요.','error');
@@ -1638,11 +1643,27 @@ function plannerManualTime(rows,index,start,minute){
     inboundFromId:previous?.id??null,travelMinutes:leg.travelMinutes,inboundWindowMinutes:Math.max(0,gap)+(leg.travelMinutes??0),manualGapMinutes:previous&&!itineraryFixed(item)?gap:null};
   return index===0&&!itineraryFixed(item)?minute:start;
 }
-function setPlannerItemTime(t,id,start,adjustFollowing=true) {
+function fitPlannerAdjacent(rows,index,origin,minute){
+  const item=rows[index],prev=rows[index-1],next=rows[index+1];
+  const target=minute+1440*(item.scheduleStartOffset||0);
+  const flexible=r=>r&&!itineraryFixed(r)&&!r.visited&&!r.bookingEventRef&&!r.reservationStatus&&!r.reservationLink&&!hasPayment(r)&&!r.timeTbd;
+  if(prev&&flexible(prev)&&itineraryStartMinute(prev)!==null){
+    const leg=itineraryLeg(item,prev),gap=Math.max(0,Number.isInteger(item.manualGapMinutes)?item.manualGapMinutes:leg.windowMinutes-(leg.travelMinutes??0));
+    const duration=target-itineraryStartMinute(prev)-(leg.travelMinutes??0)-gap;
+    if(duration>=0&&duration<=1440)rows[index-1]={...prev,durationMinutes:duration,end:itineraryClock(itineraryStartMinute(prev)+duration),scheduleEndOffset:Math.floor((itineraryStartMinute(prev)+duration)/1440)};
+  }
+  if(flexible(item)&&next&&itineraryStartMinute(next)!==null){
+    const leg=itineraryLeg(next,item),gap=Math.max(0,Number.isInteger(next.manualGapMinutes)?next.manualGapMinutes:leg.windowMinutes-(leg.travelMinutes??0));
+    const duration=itineraryStartMinute(next)-target-(leg.travelMinutes??0)-gap;
+    if(duration>=0&&duration<=1440)rows[index]={...item,durationMinutes:duration};
+  }
+}
+function setPlannerItemTime(t,id,start,adjustFollowing=true,fitAdjacent=false) {
   if(!t||cloudReadOnly)return false;
   const item=t.itinerary.find(row=>row.id===id),minute=itineraryMinute(start);
   if(!item||minute===null) return false;
   const rows=scheduleGroup(t,item.date),index=rows.findIndex(row=>row.id===id),undo=capturePlannerUndo(t);
+  if(fitAdjacent)fitPlannerAdjacent(rows,index,itineraryDayStart(t,item.date),minute);
   const origin=plannerManualTime(rows,index,itineraryDayStart(t,item.date),minute);
   const days={...t.scheduleDays,[item.date]:itineraryClock(origin)};
   const next=recalculateItineraryDay(t,item.date,rows,origin,index,true);
@@ -1779,7 +1800,7 @@ function replaceItineraryPlace(t,item,place,form,errorNode) {
 function plannerPlaceBatch(t,date,ids) {
   const present=new Set(scheduleGroup(t,date).map(item=>findPlace(t,item)?.id));
   const picked=[...new Set(ids)].map(id=>t.places.find(place=>place.id===id)).filter(Boolean);
-  return {pending:picked.filter(place=>!present.has(place.id)),duplicates:picked.filter(place=>present.has(place.id))};
+  return {pending:picked,duplicates:[]};
 }
 function addPlacesToItinerary(t,date,ids,targetId="",after=true) {
   if(!isDate(date)||date<t.start||date>t.end){toast('여행 기간 안에서 날짜를 골라 주세요.','error');return;}
@@ -1822,7 +1843,7 @@ t.flights||=[];t.hotels||=[];t.itinerary||=[];t.places||=[];t.extras||=[];t.scen
  normalizePlannerTimes(t);
  t.itinerary.forEach(i=>ensureItineraryPlace(t,i));
 }
-function ensureItineraryPlace(t,i){const name=String(i.place||'').trim();if(!name||/[→➜>]/.test(name))return;let p=t.places.find(p=>p.id===i.placeId)||t.places.find(p=>p.name.trim().toLowerCase()===name.toLowerCase());if(!p){p={id:'auto_'+(i.id||Date.now()),name,area:'',category:i.category==='식비'?'식당':i.category||'관광',memo:i.memo||'',link:'',mapLink:safeUrl(i.mapLink)};const coords=smartMapInfo(i.mapLink);if(coords.latitude!==undefined){p.latitude=coords.latitude;p.longitude=coords.longitude;}t.places.push(p)}i.placeId=p.id;if(i.mapLink&&!p.mapLink)p.mapLink=safeUrl(i.mapLink)}
+function ensureItineraryPlace(t,i){const name=String(i.place|| (i.googlePlaceId?i.name:'')||'').trim();if(!name||/[→➜>]/.test(name))return;let p=t.places.find(p=>p.id===i.placeId)||t.places.find(p=>i.googlePlaceId&&p.googlePlaceId===i.googlePlaceId)||t.places.find(p=>p.name.trim().toLowerCase()===name.toLowerCase());if(!p){p={id:'auto_'+(i.id||Date.now()),name,area:'',category:i.category==='식비'?'식당':i.category||'관광',memo:i.memo||'',link:'',mapLink:safeUrl(i.mapLink)};const coords=smartMapInfo(i.mapLink);if(coords.latitude!==undefined){p.latitude=coords.latitude;p.longitude=coords.longitude;}t.places.push(p)}i.placeId=p.id;if(!i.place)i.place=p.name;if(i.googlePlaceId&&!p.googlePlaceId)p.googlePlaceId=i.googlePlaceId;if(i.mapLink&&!p.mapLink)p.mapLink=safeUrl(i.mapLink)}
 function progress(items){return items.length?Math.round(items.filter(x=>x.done).length/items.length*100):0}
 function progressBar(items){return `<div class="progress-track"><div class="progress-fill" style="width:${progress(items)}%"></div></div>`}
 // Compatible with previously saved prototype data.
@@ -1831,7 +1852,7 @@ localTravelBase=structuredClone(state);
 
 const W={fmt:formatNumber,date:formatDate, days:(start,end)=>Math.max(0,Math.round((new Date(end+'T12:00:00')-new Date(start+'T12:00:00'))/86400000)), money:formatAmount, esc:s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))};
 function save(){return storeV6()}
-function trip(){return state.trips.find(x=>x.id===current)||state.trips[0]}
+function trip(){return activeTrips().find(x=>x.id===current)||activeTrips()[0]}
 const hasPayment=item=>Number.isSafeInteger(item?.actualTotal)&&item.actualTotal>=0;
 const plannedItemCost=(t,item)=>{
   const value=item.per*(Number.isInteger(item.people)&&item.people>0?item.people:t.people);
@@ -1874,12 +1895,14 @@ const journeyStages=[
 function journeyStage() {
   if(page==='settings') return 'settings';
   if(page!=='stage'&&(page!=='detail'||trip()?.status==='wishlist')) return 'home';
+  if(tab==='trip-home')return 'home';
   if(tab==='today') return 'during';
   if(tab==='settlement'||tab==='review') return 'after';
   return 'before';
 }
 function tripDetailTabs(t,stage=journeyStage()) {
   const budget=!cloudReadOnly||t.companionBudget===true;
+  if(stage==='home')return [['trip-home','홈']];
   if(stage==='during') return [['today','현지 일정']];
   if(stage==='after') return [
     ['settlement','정산'],
@@ -2083,11 +2106,13 @@ function tripBreadcrumbs() {
 const DANYEO_LOGO='./assets/danyeo-logo-horizontal.png?v=2';
 const DANYEO_SYMBOL='./assets/danyeo-symbol.png?v=2';
 const journeyLineIcons={home:'<path d="m3 10 9-7 9 7v10H15v-6H9v6H3z"/>',before:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 5-5"/>',during:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',after:'<path d="M4 4h16v16H4zM8 4v16m3-11h5m-5 4h5m-5 4h3"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="7"/>'};
-function journeyLineIcon(id){return `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${journeyLineIcons[id]||''}</svg>`;}
+function journeyLineIcon(id){id=({planning:'before',done:'after',wishlist:'during'})[id]||id;return `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${journeyLineIcons[id]||''}</svg>`;}
 function danyeoNavigation() {
-  const stage=journeyStage();
-  return `<nav class="danyeo-nav" aria-label="주요 메뉴">
-    ${journeyStages.map(([id,label,icon])=>`<button type="button" class="navbtn ${stage===id?'active':''}" id="journey-nav-${id}" data-act="journey-stage" data-id="${id}" ${stage===id?'aria-current="page"':''}>
+  const inside=(page==='detail'||page==='settings'&&settingsFromTrip)&&!!trip();
+  const stage=page==='settings'?'settings':inside?(trip()?.status==='wishlist'?'home':journeyStage()):page==='home'?homeNav:'home';
+  const nav=inside?journeyStages:[['home','홈'],['planning','계획 중 여행'],['done','다녀온 여행'],['wishlist','가고 싶은 여행'],['settings','설정']];
+  return `<nav class="danyeo-nav ${inside?'trip-nav':'main-nav'}" aria-label="주요 메뉴">
+    ${nav.map(([id,label,icon])=>`<button type="button" class="navbtn ${stage===id?'active':''}" id="journey-nav-${id}" data-act="${inside?'trip-nav':'main-nav'}" data-id="${id}" ${stage===id?'aria-current="page"':''}>
         <span class="nav-ico" aria-hidden="true">${journeyLineIcon(id)}</span><span>${label}</span>
       </button>`).join('')}
   </nav>`;
@@ -2168,6 +2193,18 @@ function rememberModalFocus() {
 const isReadOnlySchedule=!!new URLSearchParams(window.location?.hash?.slice(1)||'').get('share');
 function render(){
   if(isReadOnlySchedule) return;
+  const loginRoot=document.getElementById('root');
+  const authUI=window.DanyeoCloud?.status();
+  if(privateEntry&&!companionPreview&&!authUI?.authenticated){
+    const pending=authUI?authUI.authPending:!!window.DANYEO_FIREBASE_CONFIG?.projectId;
+    const gate=pending?'checking':'1';
+    if(loginRoot.dataset.privateGate===gate) return;
+    loginRoot.dataset.privateGate=gate;
+    if(pending){loginRoot.innerHTML='<main class="private-login"><section class="private-login-card" role="status"><img src="./assets/danyeo-logo-horizontal.png" alt="다녀" width="156"><h1>로그인 상태 확인 중</h1><p>안전하게 연결하고 있어요.</p></section></main>';return;}
+    loginRoot.innerHTML=`<main class="private-login"><section class="private-login-card"><img src="./assets/danyeo-logo-horizontal.png" alt="다녀" width="156"><h1>우리만의 여행</h1><p>비밀번호를 입력하고 여행을 시작하세요.</p><form data-sync-login class="admin-login-form"><label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label><button class="btn" type="submit">로그인</button><p data-login-error class="form-error" role="alert"></p></form></section></main>`;
+    return;
+  }
+  if(loginRoot.dataset.privateGate) delete loginRoot.dataset.privateGate;
   const renderKey=JSON.stringify([page,trip()?.id||'',tab,scheduleView,prepView]);
   const rootBefore=document.getElementById('root');
   const restoreY=rootBefore?.dataset?.renderKey===renderKey?window.scrollY:null;
@@ -2217,7 +2254,7 @@ function render(){
     }
   }
 }
-const cloudReadActions=new Set(['journey-route-stop','journey-copy','board-date','journey-stage','journey-day','journey-planner','home','settings','calendar','calendar-today','calendar-prev','calendar-next','calendar-day','open','open-today','tab','breadcrumb-tab','overview-booking','compare-flight','compare-hotel','overview-today','booking-summary','jump-booking-section','flight-priority','stay-priority','stay-distance','prep-view','open-entry-image','filter','plan-close-start','plan-open-route','plan-route-jump','plan-mobile-day','plan-jump-item','open-budget-itinerary','budget-full-view','budget-unit','budget-mode','budget-category','plan-place-filter','schedule-view','day','table-day','export','plan-export','table-pdf','print','close']);
+const cloudReadActions=new Set(['main-nav','trip-nav','journey-route-stop','journey-copy','board-date','journey-stage','journey-day','journey-planner','home','settings','calendar','calendar-today','calendar-prev','calendar-next','calendar-day','open','open-today','tab','breadcrumb-tab','overview-booking','compare-flight','compare-hotel','overview-today','booking-summary','jump-booking-section','flight-priority','stay-priority','stay-distance','prep-view','open-entry-image','filter','plan-close-start','plan-open-route','plan-route-jump','plan-mobile-day','plan-jump-item','open-budget-itinerary','budget-full-view','budget-unit','budget-mode','budget-category','plan-place-filter','schedule-view','day','table-day','export','plan-export','table-pdf','print','close']);
 cloudReadActions.add('place-details');
 cloudReadActions.add('overview-open');
 function applyCloudReadOnlyView(){
@@ -2231,7 +2268,7 @@ function applyCloudReadOnlyView(){
 
 function journeyEmpty() {
   const label=journeyStages.find(([id])=>id===journeyStage())?.[1];
-  if(!state.trips.length) return `<div class="intro"><h1 class="h1">${label}</h1></div>${travelListStatePanel(travelListStatus())}`;
+  if(!activeTrips().length) return `<div class="intro"><h1 class="h1">${label}</h1></div>${travelListStatePanel(travelListStatus())}`;
   return `<div class="intro"><h1 class="h1">${label}</h1></div>
     <section class="panel journey-empty"><h2 class="heading">여행을 선택해 주세요</h2>
     <p class="hint">홈에서 여행을 선택하면 이 화면에서 일정을 볼 수 있어요.</p>
@@ -2245,7 +2282,8 @@ function detail(){
   const [activeTab]=activeTripDetailTab(views);
   const expenseTab=managedExpenseTabs.find(category=>category.id===activeTab);
   let body;
-  if(activeTab==='today') body=journeyToday(t);
+  if(activeTab==='trip-home') body=homeJourney(t)+(!cloudReadOnly||t.companionBudget===true?summary(t,totals):'');
+  else if(activeTab==='today') body=journeyToday(t);
   else if(activeTab==='settlement') body=journeySettlement(t,totals);
   else if(activeTab==='review') body=reviewPage(t);
   else if(activeTab==='flight'||activeTab==='hotel') body=bookingPage(t,activeTab,totals[activeTab]);
@@ -3411,8 +3449,8 @@ function formOptionalSection(title,fields,open=false) {
   return `<details class="form-optional" ${open?'open':''}><summary>${E(title)}</summary>
     <div class="form-optional-fields">${fields}</div></details>`;
 }
-function routeLookupFields(origin,destination,kind){
-  return `<div class="fgroup full v557-route" data-route-kind="${E(kind)}"><label>Google Maps 경로 조회</label><div class="form-optional-fields"><label>출발 장소<input type="text" data-route-origin value="${E(origin||'')}" placeholder="도시와 정확한 장소명"></label><label>도착 장소<input type="text" data-route-destination value="${E(destination||'')}" placeholder="도시와 정확한 장소명"></label></div><button type="button" class="btn ghost" data-route-lookup>거리 · 이동시간 조회</button><p class="hint" role="status" data-route-result>Google Maps · 예상 시간입니다. 조회 후 계획 시간을 입력해 주세요.</p></div>`;
+function routeLookupFields(origin,destination,kind,leg={},ids={}){
+  return `<div class="fgroup full v557-route" data-route-kind="${E(kind)}"><label>Google Maps 경로 조회</label><div class="form-optional-fields"><label><span class="route-generic-label">출발 장소</span><span class="route-station-label">출발 역·공항·정류장</span><input type="text" data-route-origin data-place-id="${E(leg.routeOrigin?'':ids.origin||'')}" ${kind==='gap'?'name="routeOrigin"':''} value="${E(leg.routeOrigin||origin||'')}" placeholder="도시와 정확한 장소명"></label><label><span class="route-generic-label">도착 장소</span><span class="route-station-label">도착 역·공항·정류장</span><input type="text" data-route-destination data-place-id="${E(leg.routeDestination?'':ids.destination||'')}" ${kind==='gap'?'name="routeDestination"':''} value="${E(leg.routeDestination||destination||'')}" placeholder="도시와 정확한 장소명"></label></div><button type="button" class="btn ghost" data-route-lookup>거리 · 이동시간 조회</button><p class="hint" role="status" data-route-result>Google Maps · 예상 시간입니다. 조회 후 계획 시간을 입력해 주세요.</p></div>`;
 }
 function bookingDistanceFields(group,data){
   const distance=stayDistance(data,group);
@@ -3940,10 +3978,11 @@ let boardDropMarker=null;
 let placePickupDate='',plannerDrag=null;
 let plannerPlaceFilter='all';
 const plannerPlaceCategories=[
-  ['restaurant','식당'],['cafe','카페'],['sight','관광'],['shopping','쇼핑'],['transport','교통'],['bakery','빵·디저트'],['hotel','숙소'],['other','기타']
+  ['restaurant','식당'],['cafe','카페'],['sight','관광'],['shopping','쇼핑'],['transport','교통'],['hotel','숙소'],['other','기타']
 ];
 function plannerPlaceCategoryKey(place) {
   if(place.category==='식비') return 'restaurant';
+  if(place.category==='빵·디저트')return 'cafe';
   return plannerPlaceCategories.find(([,label])=>label===place.category)?.[0]||'other';
 }
 function openPlannerPlaceDate(t,ids) {
@@ -4171,7 +4210,7 @@ function itineraryRoutePlace(t,item) {
   const place=(item.routeStop||lodging)&&original?.name!==name
     ?t.places.find(row=>row.name===name):original;
   const area=String(item.routeArea||item.routeStop?.area||place?.area||fukuokaRouteArea(t,item)||'').trim();
-  const query=item.routeStop?.query||(!lodging&&item.mobileMapQuery)||[name,area||t.cities,t.country].filter(Boolean).join(' ');
+  const query=item.routeStop?.query||(!lodging&&item.mobileMapQuery)||[name,place?.localAddress||area||t.cities,t.country].filter(Boolean).filter((v,i,a)=>a.findIndex(x=>String(x).trim().toLowerCase()===String(v).trim().toLowerCase())===i).join(' ').split(/\s+/).filter((v,i,a)=>i===0||v.toLowerCase()!==a[i-1].toLowerCase()).join(' ');
   const mapLink=lodgingLink||(item.routeStop?safeUrl(item.mapLink):safeUrl(place?.mapLink))||safeUrl(item.mapLink)||safeUrl(place?.mapLink);
   return {item,name,query,area,mapLink,placeKey:place?.id,id:mapsLocationId(mapLink)||mapsLocationId(place?.link)||(!item.routeStop&&!lodging?place?.googlePlaceId||'':'')};
 }
@@ -4346,7 +4385,7 @@ function plannerTransfer(item,status) {
     ?status.overlap?`<span class="transfer-late">${status.overlapMinutes}분 늦어요</span>`
       :wait>0?`<span class="transfer-buffer">여유 ${waitLabel}</span>`:''
     :'';
-  const transferText=transferLabel+(gap?' · '+gap:'');
+  const transferText=transferLabel+(gap?' · '+gap:'')+(item.routeOrigin&&item.routeDestination?' · '+E(item.routeOrigin)+' → '+E(item.routeDestination):'');
   return `<div class="planner-transfer${minutes===null?' planner-transfer-unscheduled':''}" data-live-transfer>
     <div class="planner-transfer-rail"><span class="planner-now" data-live-marker hidden></span></div>
     <div class="planner-transfer-body">
@@ -4356,8 +4395,8 @@ function plannerTransfer(item,status) {
       ${wait>0&&!fixed?`<small class="hint">여유 ${waitLabel}</small>`:''}
       <form data-plan-travel-form><span class="clock-field-name">이동 시간</span>
         ${clockField('travelMinutes',item.name+'까지 이동 시간',minutes??'',{duration:true,defaultMinute:15})}
-        <label class="planner-inline-mode">이동수단<select name="travelMode">${pairsOptions([['','도보'],...transportOptions],item.travelMode||'')}</select></label>
-        <button class="btn tiny soft" type="submit">저장</button>
+        <label class="planner-inline-mode">이동수단<select name="travelMode">${pairsOptions([['','도보'],...transportOptions.filter(([v])=>v!=='transit'||item.travelMode==='transit')],item.travelMode||'')}</select></label>
+        <div class="route-inline-stations"><label>출발 역·공항·정류장<input name="routeOrigin" value="${E(item.routeOrigin||'')}" maxlength="300"></label><label>도착 역·공항·정류장<input name="routeDestination" value="${E(item.routeDestination||'')}" maxlength="300"></label></div><button class="btn tiny soft" type="submit">저장</button>
         ${minutes!=null?'<button class="btn tiny ghost" type="submit" name="clear" value="yes" formnovalidate>지우기</button>':''}
         ${wait>0&&!fixed?'<button class="btn tiny ghost" type="submit" name="clear-wait" value="yes" formnovalidate>여유 시간 지우기</button>':''}
       </form></details>${arrival}
@@ -4444,14 +4483,14 @@ function plannerDayCard(t,item,index,rows,status,fixedContexts,fullIndex,fullRow
         <small class="planner-live-note" data-live-caption hidden></small></div>
       <div class="card-trailing planner-mobile-control">
         ${cloudReadOnly?'':`<button type="button" class="planner-lock-toggle" data-act="planner-lock-toggle" data-id="${id}" aria-pressed="${itineraryFixed(item)}" aria-label="${name} ${itineraryFixed(item)?'시간 잠금 해제':'시간 잠금'}" title="${itineraryFixed(item)?'시간 잠금 해제':'현재 시작시간 잠금'}">${plannerLockIcon(itineraryFixed(item))}</button>`}
-        <button type="button" class="planner-handle" id="planner-handle-${id}" data-plan-handle data-timeline-drag="${id}" draggable="${boardCanMove(item)}" aria-label="${name} 순서 또는 날짜 이동" ${!boardCanMove(item)?'disabled':''}>⠿</button>
+
         ${itineraryActions(item,rows.length)}</div></header>
       ${item.place||map?`<div class="planner-card-mobile-location"><span>${E(itineraryPlaceLabel(t,item))}</span>${map}</div>`:''}
       ${notes?`<details class="planner-card-mobile-notes"><summary>${item.reservationStatus?'예약·메모':'메모'}</summary>${notes}</details>`:''}
       <div class="planner-card-desktop-context">
         ${item.place||cost?`<p class="hint">${E([itineraryPlaceLabel(t,item),cost].filter(Boolean).join(' · '))}</p>`:''}${notes}
       </div>
-      ${map?`<footer class="planner-card-actions">${map}</footer>`:''}
+      ${map||(!cloudReadOnly&&findPlace(t,item))?`<footer class="planner-card-actions">${map||''}${!cloudReadOnly&&findPlace(t,item)?`<button type="button" class="btn tiny ghost" data-act="place-details" data-id="${E(findPlace(t,item).id)}">주소 · 영업시간 · 전화</button>`:''}</footer>`:''}
       <div class="planner-duration-form planner-mobile-control">
         <label class="clock-field-name visually-hidden" for="planner-duration-input-${id}">체류 시간</label>
         ${cloudReadOnly?`<span>${E(durationLabel(duration))}</span>`:clockField('durationMinutes',item.name+' 체류 시간',duration,{id:'planner-duration-input-'+item.id,duration:true,required:true,auto:'duration'})}
@@ -4548,7 +4587,7 @@ function setClockField(clock,value,preview=false){
     withTravelWrite(()=>{
       const item=t?.itinerary.find(row=>row.id===id);
       if(cloudReadOnly||trip()!==t||!item||itineraryFixed(item)) return;
-      if(!setPlannerItemTime(t,id,nextValue,true)) toast(saveIssue||'시간을 저장하지 못했어요.','error');
+      if(!setPlannerItemTime(t,id,nextValue,true,true)) toast(saveIssue||'시간을 저장하지 못했어요.','error');
     });
     return;
   }
@@ -4650,7 +4689,7 @@ function plannerDaily(t,dd) {
     <button type="button" id="planner-carryover" class="btn soft" data-act="plan-carryover" hidden></button>
     <section class="panel planner-day" data-planner-date="${day}" aria-labelledby="plan-day-heading">
       <header class="planner-heading"><div><h3 id="plan-day-heading" tabindex="-1">${journeyDayLabel(t,day)} 일정</h3><span class="hint">${allRows.length}개 일정</span></div>
-        ${!cloudReadOnly&&plannerTimeZone(t)&&plannerLocalClock(t).date===day?'<button type="button" class="btn tiny soft" data-act="plan-recalculate-now">남은 일정 재계산</button>':''}
+        <div class="planner-heading-actions">${!cloudReadOnly&&plannerUndoCount(t)?`<button type="button" class="btn tiny ghost" data-act="planner-undo">실행 취소 ${plannerUndoCount(t)}</button>`:''}${!cloudReadOnly&&plannerTimeZone(t)&&plannerLocalClock(t).date===day?'<button type="button" class="btn tiny soft" data-act="plan-recalculate-now">남은 일정 재계산</button>':''}</div>
       </header>
 
       ${overlapping.length?`<details class="planner-overlap-list"><summary>겹치는 일정 ${overlapping.length}개</summary>
@@ -4687,15 +4726,18 @@ function plannerTable(t,days) {
 function visiblePlannerPlaces(t) {
   const query=placeQuery.trim().toLowerCase();
   const places=t.places.filter(place=>(plannerPlaceFilter==='all'||plannerPlaceCategoryKey(place)===plannerPlaceFilter)
-    &&[place.name,place.area,place.category,place.localName,place.localAddress].join(' ').toLowerCase().includes(query)&&(scheduleView!=='places'||placeAssignment==='all'||placeAssigned(t,place)===(placeAssignment==='yes')));
+    &&[place.name,place.area,place.category,place.localName,place.localAddress,...placeTags(place)].join(' ').toLowerCase().includes(query)&&(scheduleView!=='places'||placeAssignment==='all'||placeAssigned(t,place)===(placeAssignment==='yes')));
   if(placeSort==='name') places.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
   if(placeSort==='category') places.sort((a,b)=>(a.category||'').localeCompare(b.category||'','ko')||a.name.localeCompare(b.name,'ko'));
+  if(placeSort==='priority') places.sort((a,b)=>placePriorityRank(a)-placePriorityRank(b)||a.name.localeCompare(b.name,'ko'));
   return places;
 }
+function placeTags(place){return Array.isArray(place?.tags)?place.tags.filter(tag=>typeof tag==='string'&&tag.trim()).map(tag=>tag.trim()):typeof place?.tags==='string'?place.tags.split(/[,，]/).map(tag=>tag.trim()).filter(Boolean):[];}
+function placePriorityRank(place){const index=placePriorities.findIndex(([value])=>value===(place?.priority||'candidate'));return index<0?placePriorities.length:index;}
 function placeNameKey(value) {
   return String(value||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 }
-const placeEditorCategories=['식당','카페','빵·디저트','쇼핑','관광','교통','숙소','기타'];
+const placeEditorCategories=['식당','카페','쇼핑','관광','교통','숙소','기타'];
 let placeAssignment='all';
 function placeAssigned(t,p){return t.itinerary.some(row=>findPlace(t,row)?.id===p.id);}
 function selectionBar(count,action,label,clear,secondary='') {
@@ -4717,7 +4759,7 @@ function plannerPlaces(t) {
   return `<section class="planner-place-toolbar" aria-label="장소 보관함에서 일정에 추가">
     <input type="search" class="field" id="place-search" aria-label="장소 검색" placeholder="장소·지역 검색" value="${E(placeQuery)}">
     <select id="place-sort" class="field" aria-label="장소 정렬">
-      ${pairsOptions([['saved','저장 순'],['name','이름 순'],['category','카테고리 순']],placeSort)}</select>
+      ${pairsOptions([['saved','저장 순'],['priority','우선순위'],['name','이름 순'],['category','카테고리 순']],placeSort)}</select>
     ${!cloudReadOnly&&options.length?`<details class="v52-place-select"><summary>다중 선택</summary><button type="button" id="place-select-visible" class="btn ghost" data-act="plan-select-visible" aria-pressed="${options.every(place=>selectedPlannerPlaces.has(place.id))}">검색 결과 전체 선택</button></details>`:''}
   </section>
     <div class="planner-place-filters" aria-label="장소 카테고리">
@@ -4726,16 +4768,16 @@ function plannerPlaces(t) {
     <div class="flexgap"><select class="field" id="place-assignment" aria-label="배치 여부">${pairsOptions([['all','전체 장소'],['yes','일정에 담김'],['no','미배치']],placeAssignment)}</select></div>
     <div class="placegrid planner-places">${options.map(place=>{
       const id=E(place.id),selected=selectedPlannerPlaces.has(place.id),category=plannerPlaceCategoryKey(place);
-      return `<article class="placecard ds-card ds-card--compact${selected?' is-picked':''}" data-category="${category}">
+      return `<article class="placecard ds-card ds-card--compact${selected?' is-picked':''}" data-category="${category}" ${cloudReadOnly?'':`data-place-pick="${id}"`}>
         <div class="placecard-heading">
-          <button type="button" id="planner-place-${id}" class="planner-place-choice" data-act="place-details" data-id="${id}" aria-label="${E(place.name)} 상세 보기">
+          <button type="button" id="planner-place-${id}" class="planner-place-choice" data-act="${cloudReadOnly?'place-details':'plan-toggle-place'}" data-id="${id}" ${cloudReadOnly?'':`aria-pressed="${selected}"`} aria-label="${E(place.name)} ${cloudReadOnly?'상세 보기':selected?'선택 해제':'선택'}">
             <strong>${E(place.name)}</strong><span class="placecard-meta">
-              <span class="tag place-category-tag">${E(place.category||'기타')}</span>${place.area?`<span class="hint">${E(place.area)}</span>`:''}
+              <span class="tag place-category-tag">${E(place.category==='빵·디저트'?'카페':place.category||'기타')}</span><span class="tag place-priority-tag priority-${E(place.priority||'candidate')}">${E(placePriorityLabel[place.priority]||'후보')}</span>${place.area?`<span class="hint">${E(place.area)}</span>`:''}
               ${selected?'<span class="tag state-tag blue">선택됨</span>':''}<span class="hint">${E([...new Set(t.itinerary.filter(r=>findPlace(t,r)?.id===place.id).map(r=>W.date(r.date)))].join(' · ')||'미배치')}</span></span>
           </button>
-          ${cloudReadOnly?'':cardActions(place.name,[[selected?'선택 해제':'선택','plan-toggle-place',place.id],['복제','copy-place',place.id],['삭제','delete-place',place.id,{danger:true}]])}
+          ${cloudReadOnly?'':cardActions(place.name,[['상세 보기','place-details',place.id],['복제','copy-place',place.id],['삭제','delete-place',place.id,{danger:true}]])}
         </div>
-        ${place.memo?`<p class="note-detail placecard-memo">${E(place.memo)}</p>`:''}
+        ${placeTags(place).length?`<div class="place-tag-list">${placeTags(place).map(tag=>`<span>#${E(tag)}</span>`).join('')}</div>`:''}${place.memo?`<p class="note-detail placecard-memo">${E(place.memo)}</p>`:''}
         <div class="planner-card-actions">${cloudReadOnly?'':`<button type="button" class="btn tiny ghost" data-act="edit-place" data-id="${id}">수정</button>${extLink(placeMapHref(place,t),'지도','btn tiny ghost')}<button type="button" class="btn tiny soft" data-act="place-to-plan" data-id="${id}" aria-label="${E(place.name)} 일정에 담기">${journeyLineIcon('before')}<span>담기</span></button>`}</div>
       </article>`;
     }).join('')}</div>${options.length?'':'<p class="hint planner-empty">표시할 장소가 없어요.</p>'}
@@ -4771,6 +4813,10 @@ function journeyRoutePanel(t,rows,targetPrefix) {
 function boardCanMove(row) {
   return !itineraryFixed(row)&&!row.visited&&!hasPayment(row)&&!row.reservationStatus&&!row.reservationLink&&!row.bookingEventRef;
 }
+function libraryControlIcon(kind){
+  const paths={edit:'<path d="m14 5 5 5M4 20l4-1 12-12a2.1 2.1 0 0 0-3-3L5 16z"/>',add:'<path d="M12 5v14M5 12h14"/>',grip:'<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3"/>'};
+  return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[kind]||''}</svg>`;
+}
 function journeyBoard(t,days) {
   const valid=new Set(t.itinerary.filter(row=>days.includes(row.date)&&boardCanMove(row)).map(row=>row.id));
   for(const id of boardPicks) if(!valid.has(id)) boardPicks.delete(id);
@@ -4783,15 +4829,13 @@ function journeyBoard(t,days) {
     ${cloudReadOnly?'':`<details class="panel journey-board-library" ${plannerLibraryOpen?'open':''}><summary><span><strong>장소 보관함</strong><small>${t.places.length}곳 · 미배정 ${t.places.filter(place=>!assigned.has(place.id)).length}곳</small></span></summary>
       <div class="journey-library-tools"><input type="search" class="field" id="place-search" aria-label="장소 검색" placeholder="장소·지역 검색" value="${E(placeQuery)}">
         <div class="planner-place-filters">${[['all','전체'],...plannerPlaceCategories].map(([key,label])=>`<button type="button" class="planner-place-category" id="planner-category-${key}" data-act="plan-place-filter" data-id="${key}" data-category="${key}" aria-pressed="${plannerPlaceFilter===key}">${label}</button>`).join('')}</div></div>
-      ${libraryPlaces.length?`<ul>${libraryPlaces.map(place=>`<li><span class="v551-drag-grip" draggable="true" data-place-drag="${E(place.id)}" data-board-touch="place" data-id="${E(place.id)}" aria-hidden="true">⠿</span><button type="button" class="journey-library-choice" id="planner-place-${E(place.id)}"
+      ${libraryPlaces.length?`<ul>${libraryPlaces.map(place=>`<li><span class="v551-drag-grip" draggable="true" data-place-drag="${E(place.id)}" data-board-touch="place" data-id="${E(place.id)}" aria-hidden="true">${libraryControlIcon('grip')}</span><button type="button" class="journey-library-choice" id="planner-place-${E(place.id)}"
         data-act="plan-toggle-place" data-id="${E(place.id)}" draggable="true" data-place-drag="${E(place.id)}" aria-pressed="${selectedPlannerPlaces.has(place.id)}">
-        <span>${E(place.name)}</span><small>${E(place.category||'기타')}${assigned.has(place.id)?' · 일정에 담김':' · 미배정'}</small></button>
-        <button type="button" class="btn tiny ghost" data-act="edit-place" data-id="${E(place.id)}" aria-label="${E(place.name)} 수정">수정</button><button type="button" class="btn tiny soft" data-act="place-to-day" data-id="${E(place.id)}" aria-label="${E(place.name)} 일정에 담기">담기</button></li>`).join('')}</ul>`
+        <span>${E(place.name)}</span><small>${E(place.category==='빵·디저트'?'카페':place.category||'기타')}${assigned.has(place.id)?' · 일정에 담김':' · 미배정'}</small></button>
+        <div class="board-library-actions"><button type="button" class="btn tiny ghost board-library-edit" data-act="edit-place" data-id="${E(place.id)}" aria-label="${E(place.name)} 수정" title="장소 수정">${libraryControlIcon('edit')}</button><button type="button" class="btn tiny soft board-library-add" data-act="place-to-day" data-id="${E(place.id)}" aria-label="${E(place.name)} 일정에 담기">${libraryControlIcon('add')}<span>담기</span></button></div></li>`).join('')}</ul>`
         :'<p class="hint">조건에 맞는 장소가 없어요.</p>'}
-      <div class="flexgap"><button type="button" class="btn tiny ghost" data-act="add-place">장소 추가</button>
-      </div>
-      ${selectedPlannerPlaces.size?`<button type="button" class="btn" data-act="board-add-places" data-id="${E(day)}">${selectedPlannerPlaces.size}곳 담기</button>`:''}
-      ${selectedPlannerPlaces.size?'<button type="button" class="btn ds-text" data-act="plan-clear-places">선택 해제</button>':''}
+      <div class="board-library-footer"><button type="button" class="btn tiny ghost board-library-new" data-act="add-place">${libraryControlIcon('add')} 장소 추가</button>
+      ${selectedPlannerPlaces.size?`<div class="board-library-selection"><button type="button" class="btn" data-act="board-add-places" data-id="${E(day)}">${selectedPlannerPlaces.size}곳 담기</button><button type="button" class="btn tiny ghost" data-act="plan-clear-places">해제</button></div>`:''}</div>
     </details>`}
     <section class="journey-board-main" aria-label="일정 보드">
       <section class="journey-board-day is-current" aria-label="${journeyDayLabel(t,day)}" data-board-date="${day}">
@@ -4808,7 +4852,7 @@ function journeyBoard(t,days) {
                 ${boardCanMove(row)&&i>0?`<button type="button" data-act="board-reorder" data-direction="-1" data-id="${E(row.id)}">위로 이동</button>`:''}
                 ${boardCanMove(row)&&i<items.length-1?`<button type="button" data-act="board-reorder" data-direction="1" data-id="${E(row.id)}">아래로 이동</button>`:''}
                 <button type="button" data-act="plan-position" data-id="${E(row.id)}">다른 날짜로 이동</button>
-                <button type="button" data-act="edit-itinerary" data-id="${E(row.id)}">상세 수정</button>
+                <button type="button" data-act="edit-itinerary" data-id="${E(row.id)}">상세 수정</button>${findPlace(t,row)?`<button type="button" data-act="place-details" data-id="${E(findPlace(t,row).id)}">주소 · 영업시간 · 전화</button>`:''}
                 <button type="button" data-act="copy-itinerary" data-id="${E(row.id)}">복제</button>
                 ${row.start&&!row.timeTbd?`<button type="button" data-act="insert-itinerary" data-id="${E(row.id)}">이어서 일정 추가</button>`:''}
                 <button type="button" data-act="board-remove" data-id="${E(row.id)}">일정에서 제외</button>
@@ -4844,7 +4888,7 @@ function mapAutofillInfo(t,raw){
   if(matches.length===1){const p=matches[0];return {...info,name:p.name,area:p.area||'',localAddress:p.localAddress||'',localName:p.localName||'',category:p.category||smartCategory(p.name)};}
   return {...info,category:info.name?smartCategory(info.name):''};
 }
-function mapAutofillField(value){return `<div class="fgroup full v51-map-field"><label for="form-mapLink">구글 지도 링크</label><input id="form-mapLink" type="url" name="mapLink" data-map-autofill value="${E(value||'')}" placeholder="https://www.google.com/maps/…"><a data-map-open class="text-link" target="_blank" rel="noopener noreferrer" hidden>구글 지도에서 링크 열기 ↗</a><small class="hint" data-map-feedback role="status">링크를 붙여넣으면 Google Maps에서 장소를 조회해 등록 내용을 채워요. 직접 입력한 값은 유지해요. Google 조회값은 저장과 구분됩니다.</small>${window.DanyeoPlaces?.editor(modal?.data?.googlePlaceId)||''}</div>`;}
+function mapAutofillField(value){return `<div class="fgroup full v51-map-field"><label for="form-mapLink">구글 지도 링크</label><input id="form-mapLink" type="url" name="mapLink" data-map-autofill value="${E(value||'')}" placeholder="https://www.google.com/maps/…"><a data-map-open class="text-link" target="_blank" rel="noopener noreferrer" hidden>구글 지도에서 링크 열기 ↗</a><small class="hint" data-map-feedback role="status">링크를 붙여넣으면 Google Maps에서 장소를 조회해 등록 내용을 채워요. 직접 입력한 값은 유지해요. Google 조회값은 저장과 구분됩니다.</small>${window.DanyeoPlaces?.editor(modal?.data?.googlePlaceId||(modal?.kind==='itinerary'&&findPlace(trip(),modal.data)?.googlePlaceId))||''}</div>`;}
 function fillMapFields(input){
   if(cloudReadOnly||!input?.form)return;
   const form=input.form,info=mapAutofillInfo(trip(),input.value),status=form.querySelector('[data-map-feedback]');
@@ -4992,16 +5036,41 @@ function capturePlannerUndo(t){
   const rows=structuredClone(t.itinerary), days=structuredClone(t.scheduleDays), originalDay=day;
   return ()=>undoBoardMove(t,rows,days,originalDay);
 }
-function undoBoardMove(t,before,beforeDays,originalDay){
-  const saved=JSON.stringify([t.itinerary,t.scheduleDays,t.start,t.end]);
-  return ()=>withTravelWrite(()=>{
+function plannerUndoCount(t){return plannerUndoStack.filter(entry=>entry.tripId===t?.id).length;}
+function runPlannerUndo(entry){
+  return withTravelWrite(()=>{
     const currentTrip=trip();
-    if(currentTrip?.id!==t.id||JSON.stringify([currentTrip.itinerary,currentTrip.scheduleDays,currentTrip.start,currentTrip.end])!==saved){
-      toast('일정이 바뀌어 이동을 되돌릴 수 없어요.','error');return;
+    if(currentTrip?.id!==entry.tripId||JSON.stringify([currentTrip.itinerary,currentTrip.scheduleDays,currentTrip.start,currentTrip.end])!==entry.after){
+      plannerUndoStack=plannerUndoStack.filter(item=>item!==entry);
+      toast('일정이 다른 기기 또는 화면에서 바뀌어 이 변경은 되돌릴 수 없어요.','error');render();return;
     }
-    if(!commitItinerary(currentTrip,before,beforeDays)){toast(saveIssue,'error');return;}
-    day=originalDay;render();toast('일정 이동을 되돌렸어요.','cancel');
+    if(!commitItinerary(currentTrip,entry.before,entry.beforeDays)){toast(saveIssue,'error');return;}
+    plannerUndoStack=plannerUndoStack.filter(item=>item!==entry);
+    day=entry.originalDay;render();toast('최근 일정 변경을 되돌렸어요.','cancel');
   });
+}
+function undoBoardMove(t,before,beforeDays,originalDay){
+  const entry={tripId:t.id,before:structuredClone(before),beforeDays:structuredClone(beforeDays),originalDay,after:JSON.stringify([t.itinerary,t.scheduleDays,t.start,t.end])};
+  plannerUndoStack.push(entry);
+  if(plannerUndoStack.length>10)plannerUndoStack.splice(0,plannerUndoStack.length-10);
+  return ()=>runPlannerUndo(entry);
+}
+
+function openPlannerDayCopy(t,sourceDate){
+  const rows=scheduleGroup(t,sourceDate),targets=dates(t.start,t.end).filter(date=>date!==sourceDate);
+  if(!rows.length||!targets.length||cloudReadOnly)return;
+  const dialog=helperDialog('planner-day-copy-dialog','하루 일정 복제',`<form><h2>하루 일정 복제</h2><p class="hint">${E(W.date(sourceDate))}의 ${rows.length}개 일정을 복제해요. 예약번호·결제·완료 기록과 고정 시간은 복사하지 않아요.</p><label class="export-date">복제할 날짜<select name="targetDate">${pairsOptions(targets.map(date=>[date,W.date(date)]),targets[0])}</select></label><label class="hint"><input type="checkbox" name="confirmAppend" required> 대상 날짜의 기존 일정 뒤에 추가할게요.</label><p class="hint" data-day-copy-message role="status"></p><div class="flexgap"><button class="btn ghost" type="button" data-day-copy-close>취소</button><button class="btn" type="submit">복제</button></div></form>`);
+  const form=dialog.querySelector('form');
+  dialog.onclick=event=>{if(event.target.closest('[data-day-copy-close]'))dialog.close();};
+  form.onsubmit=event=>{event.preventDefault();withTravelWrite(()=>{
+    if(!dialog.open||trip()!==t)return;
+    const target=form.elements.targetDate.value,existing=scheduleGroup(t,target),start=itineraryDayStart(t,target),undo=capturePlannerUndo(t);
+    const copies=rows.map((row,index)=>({...plannerCopyData(row),id:newId('itinerary-'),date:target,placeId:row.placeId||undefined,timeTbd:false,travelMinutes:null,travelMode:'',travelMemo:'',scheduleOrder:existing.length+index}));
+    const next=recalculateItineraryDay(t,target,[...existing,...copies],start,existing.length);
+    if(!commitPlannerDay(t,target,next,{...t.scheduleDays,[target]:itineraryClock(start)})){form.querySelector('[data-day-copy-message]').textContent=saveIssue||'하루 일정을 복제하지 못했어요.';return;}
+    dialog.close();day=target;render();toast(`${W.date(target)}에 ${copies.length}개 일정을 복제했어요.`,'success',undo());
+  });};
+  form.elements.targetDate.focus();
 }
 function paymentFxFields(data={}){
   const valid=paymentFxLabel(data);
@@ -5296,13 +5365,13 @@ function plannerItemForm(t,data) {
   const categories=[...new Set(['관광','식비','교통','쇼핑','기타',category])];
   const cost=data.per||'',eventState=bookingEventState(t,data);
 
-  return `${!modal?.bookingEvent&&eventState?.changed?`<div class="fgroup full"><p class="planner-conflict-reason">${E(eventState.label)}</p>${eventState.event?`<p class="hint">새 원본: ${E(eventState.event.date)} · ${E(eventState.event.time||'시간 미입력')}. 일정 날짜·시간을 직접 확인해 주세요.</p><input type="hidden" name="bookingReviewDate" value="${E(eventState.event.date)}"><input type="hidden" name="bookingReviewTime" value="${E(eventState.event.time||'')}"><label><input type="checkbox" name="bookingAcceptSource"> 예약 변경 확인 완료</label>`:'<p class="hint">기존 예약 원본을 확인하거나 비용 연결을 해제할 수 있어요.</p>'}</div>`:''}${modal?.bookingEvent?`<input type="hidden" name="bookingEventRef" value="${E(data.bookingEventRef)}"><input type="hidden" name="bookingSourceDate" value="${E(data.bookingSourceDate)}"><input type="hidden" name="bookingSourceTime" value="${E(data.bookingSourceTime||'')}"><p class="hint full">예약 원본 ${E(data.bookingSourceDate)} · ${E(data.bookingSourceTime||'시간 미입력')}. 항공 시간은 해당 공항 현지 시간이에요. 여행지 시간대로 확인한 뒤 필요하면 고정 시간으로 설정해 주세요. 비용은 예약 원본에 연결됩니다.</p>`:''}${modal?.copied?'<p class="hint full">예약·고정시간·실제 지출·방문 상태는 복제하지 않아요. 날짜를 선택하면 그날 마지막에 추가돼요.</p>':''}${modal?.after?'':mapAutofillField(data.mapLink||'')}<div class="fgroup full"><label for="planner-item-title">일정 이름</label>
+  return `${!modal?.bookingEvent&&eventState?.changed?`<div class="fgroup full"><p class="planner-conflict-reason">${E(eventState.label)}</p>${eventState.event?`<p class="hint">새 원본: ${E(eventState.event.date)} · ${E(eventState.event.time||'시간 미입력')}. 일정 날짜·시간을 직접 확인해 주세요.</p><input type="hidden" name="bookingReviewDate" value="${E(eventState.event.date)}"><input type="hidden" name="bookingReviewTime" value="${E(eventState.event.time||'')}"><label><input type="checkbox" name="bookingAcceptSource"> 예약 변경 확인 완료</label>`:'<p class="hint">기존 예약 원본을 확인하거나 비용 연결을 해제할 수 있어요.</p>'}</div>`:''}${modal?.bookingEvent?`<input type="hidden" name="bookingEventRef" value="${E(data.bookingEventRef)}"><input type="hidden" name="bookingSourceDate" value="${E(data.bookingSourceDate)}"><input type="hidden" name="bookingSourceTime" value="${E(data.bookingSourceTime||'')}"><p class="hint full">예약 원본 ${E(data.bookingSourceDate)} · ${E(data.bookingSourceTime||'시간 미입력')}. 항공 시간은 해당 공항 현지 시간이에요. 여행지 시간대로 확인한 뒤 필요하면 고정 시간으로 설정해 주세요. 비용은 예약 원본에 연결됩니다.</p>`:''}${modal?.copied?'<p class="hint full">예약·고정시간·실제 지출·방문 상태는 복제하지 않아요. 날짜를 선택하면 그날 마지막에 추가돼요.</p>':''}${modal?.after?'':mapAutofillField(data.mapLink||findPlace(t,data)?.mapLink||'')}<div class="fgroup full"><label for="planner-item-title">일정 이름</label>
       <input id="planner-item-title" type="text" name="name" value="${E(data.name||'')}" required></div>
     <div class="fgroup"><label for="planner-item-date">날짜</label>
       <input id="planner-item-date" type="date" name="date" ${modal?.after?'readonly':''} value="${E(data.date||day)}" min="${E(t.start)}" max="${E(t.end)}" required></div>
     <div class="fgroup"><label for="planner-item-place">장소</label>
       <input id="planner-item-place" type="text" name="place" value="${E(data.place||'')}"></div>
-    ${!modal?.id&&!itineraryFixed(data)&&!modal?.bookingEvent?`<div class="fgroup full planner-start-timing"><label>시작시간</label><div class="planner-timing-options">${[['auto','자동 계산'],['manual','직접 설정'],['later','나중에']].map(([v,l])=>`<label><input type="radio" name="startTiming" value="${v}" ${v==='auto'?'checked':''}><span>${l}</span></label>`).join('')}</div><div class="planner-manual-start">${clockField('manualStart','시작시간',data.start||itineraryClock(itineraryDayStart(t,data.date||day)),{required:true})}</div></div>`:''}
+
     <div class="fgroup"><span class="clock-field-name">체류 시간</span>
       ${clockField('durationMinutes','체류 시간',duration,{id:'planner-item-duration',duration:true,required:true})}</div>
     ${modal?.after?insertTimeFields(modal.budget):`<div class="fgroup"><label for="planner-item-travel">앞 일정에서 이동 (분)</label>${clockField('travelMinutes','앞 일정에서 이동',data.travelMinutes??'',{id:'planner-item-travel',duration:true,defaultMinute:15})}<small class="hint">첫 일정에는 반영하지 않아요.</small></div>`}
@@ -5322,7 +5391,7 @@ function plannerItemForm(t,data) {
       ${formField('reservationLink','예약 확인 링크','text',data.reservationLink||'')}
       ${formField('routeArea','방문 지역','text',data.routeArea||'')}
       <div class="fgroup"><label for="planner-mode">이동 수단</label>
-        <select id="planner-mode" name="travelMode">${pairsOptions([['','기본 도보'],...transportOptions],data.travelMode||'')}</select></div>
+        <select id="planner-mode" name="travelMode">${pairsOptions([['','기본 도보'],...transportOptions.filter(([v])=>v!=='transit'||data.travelMode==='transit')],data.travelMode||'')}</select></div>
     `,!!(data.expenseRef||data.reservationStatus||data.reservationLink||cost||hasPayment(data)||data.mapLink||data.routeArea||data.travelMode&&data.travelMode!=='walking'||data.people&&data.people!==t.people))}`;
 }
 function checklistItemForm(kind,data) {
@@ -5861,15 +5930,15 @@ function openPlannerPosition(t,id){
   form.elements.targetDate.focus();
 }
 function renderModal(){const t=trip(),kind=modal.kind,data=modal.data||{},editing=!!modal.id;let title='',fields='',canDelete=editing,canSave=true,description='';
-if(kind==='planner-time'){title='시작시간 변경';canDelete=false;fields=`<div class="fgroup full"><label>시작시간</label>${clockField('start','시작시간',data.start,{required:true})}<small class="hint">이후 일정은 자동 조정되고 잠긴 예약시간은 유지돼요.</small></div>`;}
+if(kind==='planner-time'){title='시작시간 변경';canDelete=false;fields=`<div class="fgroup full"><label>시작시간</label>${clockField('start','시작시간',data.start,{required:true})}<small class="hint">앞뒤 체류시간을 가능한 범위에서 맞추고 잠긴 예약시간은 유지해요.</small></div>`;}
 if(kind==='planner-lock'){title='시작시간 잠금';canDelete=false;fields=`<div class="fgroup full"><label>고정할 시작시간</label>${clockField('start','시작시간',data.start,{required:true})}</div>`;}
 if(kind==='place-details'){
   const place=t.places.find(row=>row.id===modal.id);
   return `<div class="modal-cover ds-drawer"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <button class="close" type="button" data-act="close" aria-label="닫기">×</button>
     <h3 id="modal-title" tabindex="-1">${E(place?.name||'장소 상세')}</h3>
-    ${place?`<p class="ds-meta">${E([place.category,place.area].filter(Boolean).join(' · '))}</p>
-      ${[place.localName,place.localAddress,!cloudReadOnly&&place.memo].filter(Boolean).map(value=>`<p class="ds-place-copy">${E(value)}</p>`).join('')}${!cloudReadOnly?[['등록 영업시간',place.openingHours],['정기 휴무',place.closedWeekdays],['특정 휴무일',place.closedDates]].filter(([,v])=>v).map(([label,v])=>`<p class="ds-meta">${label} · ${E(v)}</p>`).join(''):''}
+    ${place?`<p class="ds-meta">${E([place.category,placePriorityLabel[place.priority]||'후보',place.area].filter(Boolean).join(' · '))}</p>${placeTags(place).length?`<p class="ds-meta">${placeTags(place).map(tag=>'#'+E(tag)).join(' ')}</p>`:''}
+      ${[place.localName,place.localAddress,!cloudReadOnly&&place.memo].filter(Boolean).map(value=>`<p class="ds-place-copy">${E(value)}</p>`).join('')}${!cloudReadOnly?[['전화번호',place.phone],['등록 영업시간',place.openingHours],['정기 휴무',place.closedWeekdays],['특정 휴무일',place.closedDates]].filter(([,v])=>v).map(([label,v])=>`<p class="ds-meta">${label} · ${E(v)}</p>`).join(''):''}
       ${!cloudReadOnly?window.DanyeoPlaces?.detailEditor(place.googlePlaceId)||'':''}
       <div class="modalactions">${extLink(placeMapHref(place,t),'지도 열기','btn ghost')}
         ${cloudReadOnly?'':`<button type="button" class="btn" data-act="edit-place" data-id="${E(place.id)}">수정</button>`}</div>`:'<p>장소를 찾을 수 없어요.</p>'}
@@ -5913,7 +5982,7 @@ if(kind==='booking'){
   canDelete=booking.canDelete;
   description=booking.description||'';
 }
-if(kind==='trip'){title=modal.promotion?'여행 계획 시작':editing?'여행 정보 수정':data.status==='wishlist'?'가고 싶은 여행 추가':'여행 만들기';fields=tripForm(data)}
+if(kind==='trip'){canDelete=false;title=modal.promotion?'여행 계획 시작':editing?'여행 정보 수정':data.status==='wishlist'?'가고 싶은 여행 추가':'여행 만들기';fields=tripForm(data)}
 if(kind==='itinerary'){title=modal.copied?'일정 복제':editing?'일정 수정':'일정 추가';fields=plannerItemForm(t,data);
   if(modal.after){
     title='이 일정 다음에 추가';
@@ -5924,7 +5993,7 @@ if(kind==='itinerary'){title=modal.copied?'일정 복제':editing?'일정 수정
       const tabs=`<div class="v51-tabs full"><button type="button" class="btn ${modal.gapTravel?'ghost':'soft'}" data-act="gap-tab" data-id="schedule" aria-pressed="${!modal.gapTravel}">일정 추가</button><button type="button" class="btn ${modal.gapTravel?'soft':'ghost'}" data-act="gap-tab" data-id="travel" aria-pressed="${!!modal.gapTravel}">이동 추가</button></div>`;
       if(modal.gapTravel){
         const valid=next&&prev&&(next.inboundFromId===undefined||next.inboundFromId===prev.id);
-        fields=tabs+`<p class="hint full">${E(prev?.name||'')} → ${E(next?.name||'')} · 이동시간은 한 번만 입력해 주세요.</p><fieldset class="full v512-mode-field"><legend>이동수단</legend><div class="v512-mode-grid">${['walking','bus','flight','train','taxi','subway','driving','transit','other'].map(mode=>`<label class="v512-mode-card"><input type="radio" name="gapMode" value="${mode}" ${mode===(valid&&next.travelMode||'walking')?'checked':''} required><span>${travelModeIcon(mode)}<span>${E(transportOptions.find(([v])=>v===mode)[1])}</span></span></label>`).join('')}</div></fieldset><div class="fgroup full"><span class="clock-field-name">이동시간</span>${clockField('gapMinutes','이동시간',leg.travelMinutes??15,{duration:true,required:leg.travelMinutes===null,defaultMinute:15})}</div>${routeLookupFields(prev&&itineraryRoutePlace(t,prev)?.query,next&&itineraryRoutePlace(t,next)?.query,'gap')}<div class="fgroup full"><label for="gap-memo">이동 메모 (선택)</label><textarea id="gap-memo" name="gapMemo" rows="2" maxlength="500">${E(valid?next.travelMemo||'':'')}</textarea></div><p class="hint full">다음 일정부터 자동 계산하고 고정 예약시간은 유지해요.</p>`;
+        fields=tabs+`<p class="hint full">${E(prev?.name||'')} → ${E(next?.name||'')} · 이동시간은 한 번만 입력해 주세요.</p><fieldset class="full v512-mode-field"><legend>이동수단</legend><div class="v512-mode-grid">${['walking','bus','flight','train','taxi','subway','driving','other'].map(mode=>`<label class="v512-mode-card"><input type="radio" name="gapMode" value="${mode}" ${mode===(valid&&next.travelMode||'walking')?'checked':''} required><span>${travelModeIcon(mode)}<span>${E(transportOptions.find(([v])=>v===mode)[1])}</span></span></label>`).join('')}</div></fieldset><div class="fgroup full"><span class="clock-field-name">이동시간</span>${clockField('gapMinutes','이동시간',leg.travelMinutes??15,{duration:true,required:leg.travelMinutes===null,defaultMinute:15})}</div>${routeLookupFields(prev&&itineraryRoutePlace(t,prev)?.query,next&&itineraryRoutePlace(t,next)?.query,'gap',valid?next:{},{origin:prev&&itineraryRoutePlace(t,prev)?.id,destination:next&&itineraryRoutePlace(t,next)?.id})}<div class="fgroup full"><label for="gap-memo">이동 메모 (선택)</label><textarea id="gap-memo" name="gapMemo" rows="2" maxlength="500">${E(valid?next.travelMemo||'':'')}</textarea></div><p class="hint full">다음 일정부터 자동 계산하고 고정 예약시간은 유지해요.</p>`;
       }else fields=tabs+fields;
     }
 
@@ -5968,15 +6037,15 @@ if(kind==='planner-place-date'){
 }
 if(kind==='place'){
   title=modal.copied?'장소 복제':editing?'장소 수정':'장소 추가';
-  const category=data.category||'기타';
+  const category=data.category==='빵·디저트'?'카페':data.category||'기타';
   fields=mapAutofillField(data.mapLink||data.link||'')+formField('name','장소 이름','text',data.name||'')
     +`<fieldset class="ds-choices full"><legend>카테고리</legend>${[...new Set([...placeEditorCategories,category])].map(label=>`<label><input type="radio" name="category" value="${E(label)}" ${label===category?'checked':''}><span>${E(label)}</span></label>`).join('')}</fieldset>`
     +(!editing?`<div class="fgroup full"><label for="form-visitDate">방문 날짜</label><select id="form-visitDate" name="visitDate">
       ${pairsOptions([['','나중에 정할게요'],...dates(t.start,t.end).map(date=>[date,W.date(date)])],'')}</select></div>`:'')
-    +formField('area','지역','text',data.area||'')+`<div class="fgroup"><label>기본 체류시간</label>${clockField('defaultDuration','기본 체류시간',data.defaultDuration??30,{duration:true,required:true})}</div>`
+    +formField('area','지역','text',data.area||'')+`<div class="fgroup"><label for="form-priority">방문 우선순위</label><select id="form-priority" name="priority">${pairsOptions(placePriorities,data.priority||'candidate')}</select></div>`+formField('tags','사용자 태그 (쉼표로 구분)','text',placeTags(data).join(', '))+`<div class="fgroup"><label>기본 체류시간</label>${clockField('defaultDuration','기본 체류시간',data.defaultDuration??30,{duration:true,required:true})}</div>`
     +formOptionalSection('상세 정보',formField('localName','현지어 이름','text',data.localName||'')
       
-      +formField('localAddress','현지어 주소 (동행자 공유)','text',data.localAddress||'')
+      +formField('localAddress','현지어 주소 (동행자 공유)','text',data.localAddress||'')+formField('phone','전화번호 (직접 확인)','text',data.phone||'')
       +formField('link','별도 참고 링크','text',data.link||'')+formField('memo','메모','textarea',data.memo||''))
     +formOptionalSection('영업시간 · 휴무일 (직접 확인)',formField('openingHours','매일 공통 영업시간 (09:00-18:00)','text',data.openingHours||'')+formField('closedWeekdays','정기 휴무 (월,화)','text',data.closedWeekdays||'')+formField('closedDates','특정 휴무일 (YYYY-MM-DD, 쉼표 구분)','text',data.closedDates||'')+'<p class="hint full">요일별 다른 시간이나 자정 이후 영업은 메모로 남겨 주세요. 최신 정보는 직접 확인해야 해요.</p>',!!(data.openingHours||data.closedWeekdays||data.closedDates));
 }
@@ -6070,6 +6139,8 @@ case'planner-lock-toggle':case'planner-lock-edit':{
   if(!savePlannerLock(t,id,!itineraryFixed(item)))toast(saveIssue||'시간 잠금을 저장하지 못했어요.','error');return;
 }
 case'companion-preview':openCompanionPreview();return;
+case'main-nav':if(id==='settings'){settingsAction();break;}settingsFromTrip=false;homeNav=id;if(id==='home'){statusFilter='planning';travelQuery='';}else statusFilter=id;page='home';modal=null;window.scrollTo(0,0);break;
+case'trip-nav':if(id==='settings'){settingsAction();break;}if(id==='home'){tab='trip-home';page='detail';break;}handleAction('journey-stage',id,trigger);return;
 case'journey-stage':{
   if(id==='home'||id==='settings'){
     handleAction(id);
@@ -6201,7 +6272,7 @@ case'plan-open-library':
   document.querySelector('.journey-board-library')?.scrollIntoView?.({block:'start'});
   document.getElementById('place-search')?.focus({preventScroll:true});
   return;
-case'home':if(page==='stage') ensureVisibleTravelFilter();page='home';modal=null;window.scrollTo(0,0);break;
+case'home':homeNav='home';statusFilter='planning';settingsFromTrip=false;travelQuery='';page='home';modal=null;window.scrollTo(0,0);break;
 case'existing-travel':if(cloudReadOnly||!travelListStatus().canImport) return;settingsAction();render();(document.querySelector('[data-sync-action=import]')||document.querySelector('[data-act=restore]'))?.focus({preventScroll:false});return;
 case'settings':settingsAction();break;
 case'toggle-splash':if(trigger) toggleSplashPreference(trigger);return;
@@ -6211,7 +6282,20 @@ case'calendar-prev':calendarMonth=shiftCalendar(calendarMonth,-1);calendarDay=''
 case'calendar-next':calendarMonth=shiftCalendar(calendarMonth,1);calendarDay='';break;
 case'calendar-day':calendarDay=calendarDay===id?'':id;break;
 case'calendar-clear':calendarDay='';break;
-case'edit-cover':openCover(id);return;
+case'edit-cover':if(!cloudReadOnly)openCover(id);return;
+case'duplicate-trip':{
+  if(cloudReadOnly)return;const source=activeTrips().find(x=>x.id===id);if(!source)return;
+  const copy=structuredClone(source);copy.id=newId('trip-');copy.title+=' (복제)';copy.createdAt=new Date().toISOString();delete copy.deletedAt;copy.companionBudget=false;
+  for(const key of ['flights','hotels','itinerary','extras'])for(const row of copy[key]||[]){for(const field of ['actualTotal','paymentCurrency','paymentForeignAmount','paymentRate','paymentDate','payer','participants','paymentTracked','reservationStatus','reservationLink','reservationNumber','bookingNumber','bookingCode','confirmationNumber','visited','skipped'])delete row[field];if(key==='flights'||key==='hotels')row.bookingStatus='';}
+  delete copy.review;
+  const previous=state.trips;state.trips=[copy,...previous];if(!save()){state.trips=previous;return;}toast('여행을 복제했어요.');break;
+}
+case'trash-trip':case'restore-deleted-trip':{
+  if(cloudReadOnly)return;const source=state.trips.find(x=>x.id===id);if(!source)return;
+  if(act==='trash-trip'&&!window.confirm('여행을 삭제할까요? 설정에서 복원할 수 있어요.'))return;
+  const previous=state.trips;state.trips=previous.map(x=>{if(x.id!==id)return x;const next={...x};if(act==='trash-trip')next.deletedAt=new Date().toISOString();else delete next.deletedAt;return next;});
+  if(!save()){state.trips=previous;return;}if(act==='trash-trip'){page='home';modal=null;if(current===id)current='';}toast(act==='trash-trip'?'여행을 삭제했어요.':'여행을 복원했어요.');break;
+}
 case'reset-cover':
   if(modal?.kind==='cover'){
     modal.dirty=true;
@@ -6227,15 +6311,14 @@ case'plan-wish':
   return;
 case'open-today':
 case'open':{
-if(!state.trips.some(x=>x.id===id))return;
+if(!activeTrips().some(x=>x.id===id))return;
 current=id;resetBudgetDetails();resetBookingComparison();page='detail';scheduleView='board';boardPicks.clear();tableDayFilter='all';
 const visited=trip(),today=plannerLocalClock(visited).date;
 const remembered=plannerRememberedDay(visited);
 const inTravel=today>=visited.start&&today<=visited.end;
 day=inTravel&&(act==='open-today'||!remembered)?today:remembered||visited.start;
 prepView='entry';statusFilter=effectiveTripStatus(visited,today);
-tab=act==='open-today'||inTravel&&statusFilter!=='done'?'today'
-  :statusFilter==='done'?'settlement':cloudReadOnly&&visited.companionBudget!==true?'plan':'summary';
+tab=act==='open-today'?'today':cloudReadOnly&&visited.companionBudget!==true?'plan':'trip-home';
 budgetMode=tab==='settlement'?'paid':'planned';
 placeQuery='';placePickupDate=day;plannerPlaceFilter='all';selectedPlannerPlaces.clear();window.scrollTo(0,0);break;
 }
@@ -6351,7 +6434,9 @@ case'open-entry-image':
 case'remove-entry-image':
   if(modal?.kind==='entry') modal.dirty=true;
   removeEntryImage(id);return;
-case'filter':statusFilter=id;break;
+case'filter':statusFilter=id;homeNav=id;break;
+case'planner-undo':{const entry=[...plannerUndoStack].reverse().find(item=>item.tripId===t?.id);if(entry)runPlannerUndo(entry);return;}
+case'copy-planner-day':if(t)openPlannerDayCopy(t,day);return;
 case'add-trip':if(cloudReadOnly||!state.trips.length&&!travelListStatus().canCreate)return;modal={kind:'trip',data:{status:statusFilter}};render();return;case'edit-trip':edit('trip',t.id);return;
 case'booking-event-plan':{
   if(cloudReadOnly||!t) return;
@@ -6368,7 +6453,7 @@ case'booking-event-plan':{
 }
 case'add-itinerary':start('itinerary');return;
 case'add-itinerary-day':day=id;start('itinerary');return;
-case'edit-itinerary':edit('itinerary',id);return;
+case'edit-itinerary':edit('itinerary',id);window.DanyeoPlaces?.onUserOpen?.('edit');return;
 case'plan-close-start':{
   const picker=document.getElementById('planner-start-picker');
   if(picker) picker.open=false;
@@ -6509,7 +6594,7 @@ case'plan-pick-places':{
   function refresh(){
     const q=search.value.trim().toLowerCase();
     const places=t.places.filter(p=>(category==='all'||plannerPlaceCategoryKey(p)===category)&&[p.name,p.area,p.category].join(' ').toLowerCase().includes(q));
-    list.innerHTML=places.map(p=>{const done=assigned.has(p.id);return `<li><button type="button" class="journey-library-choice" data-library-select="${E(p.id)}" aria-pressed="${selected.has(p.id)}" ${done?'disabled':''}><span>${E(p.name)}</span><small>${E([p.category||'기타',p.area,done?'이미 담김':''].filter(Boolean).join(' · '))}</small></button><button type="button" class="btn tiny soft" data-library-add="${E(p.id)}" ${done?'disabled':''}>${done?'담김':'담기'}</button></li>`;}).join('')||'<li class="hint">조건에 맞는 장소가 없어요.</li>';
+    list.innerHTML=places.map(p=>{const done=assigned.has(p.id);return `<li><button type="button" class="journey-library-choice" data-library-select="${E(p.id)}" aria-pressed="${selected.has(p.id)}" ><span>${E(p.name)}</span><small>${E([p.category||'기타',p.area,done?'이미 담김':''].filter(Boolean).join(' · '))}</small></button><button type="button" class="btn tiny soft" data-library-add="${E(p.id)}" >담기</button></li>`;}).join('')||'<li class="hint">조건에 맞는 장소가 없어요.</li>';
     submit.disabled=!selected.size;submit.textContent=selected.size?`${selected.size}곳 담기`:'선택 장소 담기';
     form.querySelector('[data-library-count]').textContent=`${places.length}곳 · ${selected.size}곳 선택`;
   }
@@ -6648,6 +6733,7 @@ case'print':
   if(t) window.DanyeoExport?.open(t.id,'all');
   return;
 case'delete-modal':
+if(modal?.kind==='trip'){handleAction('trash-trip',modal.id);return;}
 if(modal?.kind==='booking'){deleteBookingEditor(t);return;}
 if(modal?.kind==='itinerary'){const row=t.itinerary.find(r=>r.id===modal.id);if(row&&(!protectedDelete(row)||confirm('예약·고정·지출 일정입니다. 삭제할까요?')))deletePlannerItem(t,row.id);return;}
 if(modal?.kind==='place'){const id=modal.id;const item=t.places.find(r=>r.id===id);if(!item)return;if(t.itinerary.some(r=>findPlace(t,r)?.id===id)){toast('일정에 연결된 장소예요. 일정 연결을 먼저 해제해 주세요.','error');return;}const before=t.places;t.places=before.filter(r=>r.id!==id);if(!save()){t.places=before;showTravelSaveError(document.getElementById('form-error'));return;}modal=null;render();toast('장소를 삭제했어요.','cancel',undoCollection(t,'places',before,t.places));return;}
@@ -6748,6 +6834,10 @@ document.addEventListener('click',e=>{
     if(openMenu!==menu) openMenu.open=false;
   }
   const btn=e.target.closest('[data-act]');
+  if(!btn&&!cloudReadOnly&&!modal&&!e.target.closest('button,a,input,select,textarea,label,details,summary,[role=button]')){
+    const card=e.target.closest('[data-place-pick]');
+    if(card){handleAction('plan-toggle-place',card.dataset.placePick);return;}
+  }
   if(btn){
     if(modal&&!btn.closest('.modal-cover,#planner-route-dialog')){e.preventDefault();return;}
     e.preventDefault();
@@ -6824,7 +6914,7 @@ if(el.id==='planner-common-group'){
 }
 if(el.id==='place-assignment'){placeAssignment=el.value;render();return;}
 if(el.id==='place-sort'){
-  if(['saved','name','category'].includes(el.value)) placeSort=el.value;
+  if(['saved','priority','name','category'].includes(el.value)) placeSort=el.value;
   render();document.getElementById('place-sort')?.focus({preventScroll:true});return;
 }
 if(el.id==='journey-date'){handleAction('journey-day',el.value);return;}
@@ -6899,6 +6989,7 @@ document.addEventListener('input',e=>{
   if(modal&&e.target.closest?.('#data-form,#cover-form')) modal.dirty=true;
   if(modal?.after&&e.target.closest('#data-form')) refreshInsertionBudget();
   if((e.target.id==='budget-item-total'||e.target.dataset?.moneyInput!==undefined)&&!e.isComposing) formatBudgetAmountInput(e.target,e.inputType);
+  if(e.target.id==='travel-search'){travelQuery=e.target.value;const pos=e.target.selectionStart;render();const inp=document.getElementById('travel-search');if(inp){inp.focus();inp.setSelectionRange(pos,pos)}}
   if(e.target.id==='place-search'){placeQuery=e.target.value;const pos=e.target.selectionStart;render();const inp=document.getElementById('place-search');if(inp){inp.focus();inp.setSelectionRange(pos,pos)}}
   if(e.target.matches?.('[data-plan-time-form] input[name="start"]')){
     const form=e.target.closest('[data-plan-time-form]'),preview=form.querySelector('[data-time-preview]');
@@ -7151,14 +7242,14 @@ if(e.target.dataset?.planTravelForm!==undefined){
     toast('이동 시간을 0~1,440분 사이로 입력해 주세요.','error');
     input.focus();return;
   }
-  setPlannerTravelMinutes(trip(),row.dataset.planDate,row.dataset.planId,minutes,clear==='clear-wait',form.elements.travelMode?.value||'');
+  setPlannerTravelMinutes(trip(),row.dataset.planDate,row.dataset.planId,minutes,clear==='clear-wait',form.elements.travelMode?.value||'',undefined,form.elements.routeOrigin?{routeOrigin:form.elements.routeOrigin.value.trim(),routeDestination:form.elements.routeDestination.value.trim()}:undefined);
   return;
 }
 if(e.target.dataset?.planTimeForm!==undefined){
   e.preventDefault();
   const row=e.target.closest('[data-plan-id]'),start=e.target.elements.start.value;
   if(!row||itineraryMinute(start)===null){toast('시작 시간을 확인해 주세요.','error');return;}
-  if(!setPlannerItemTime(trip(),row.dataset.planId,start,true)) toast(saveIssue||'시간을 저장하지 못했어요.','error');
+  if(!setPlannerItemTime(trip(),row.dataset.planId,start,true,true)) toast(saveIssue||'시간을 저장하지 못했어요.','error');
   return;
 }
 if(e.target.dataset?.planZoneForm!==undefined){
@@ -7212,7 +7303,7 @@ const formError=document.getElementById('form-error');
 if(modal.kind==='planner-time'){
   const t=trip(),item=t?.itinerary.find(r=>r.id===modal.id),start=new FormData(e.target).get('start');
   if(cloudReadOnly||!item||JSON.stringify([t.itinerary,t.scheduleDays])!==modal.data.signature||itineraryMinute(start)===null){formError.textContent='일정 또는 시간이 변경됐어요. 다시 확인해 주세요.';return;}
-  if(!setPlannerItemTime(t,item.id,start))formError.textContent=saveIssue||'시간을 저장하지 못했어요.';return;
+  if(!setPlannerItemTime(t,item.id,start,true,true))formError.textContent=saveIssue||'시간을 저장하지 못했어요.';return;
 }
 if(modal.kind==='planner-lock'){
   const t=trip(),item=t?.itinerary.find(row=>row.id===modal.id),start=new FormData(e.target).get('start');
@@ -7233,7 +7324,7 @@ if(modal.kind==='itinerary'&&modal.gapTravel){
   const raw=values.get('gapMinutes'),mode=values.get('gapMode'),memo=values.get('gapMemo')||'';
   if(raw===null||(raw!==''&&(!/^\d+$/.test(raw)||Number(raw)>1440))||!transportOptions.some(([v])=>v===mode)||String(memo).length>500){formError.textContent='이동시간과 이동수단을 확인해 주세요.';return;}
   const undo=capturePlannerUndo(t);modal=null;
-  if(!setPlannerTravelMinutes(t,prev.date,next.id,raw===''?null:Number(raw),false,mode,memo)){modal=draft;render();return;}
+  if(!setPlannerTravelMinutes(t,prev.date,next.id,raw===''?null:Number(raw),false,mode,memo,{routeOrigin:['bus','subway','train','flight'].includes(mode)?String(values.get('routeOrigin')||'').trim().slice(0,300):'',routeDestination:['bus','subway','train','flight'].includes(mode)?String(values.get('routeDestination')||'').trim().slice(0,300):''})){modal=draft;render();return;}
   toast(raw===''?'이동 구간을 지웠어요.':'이동시간을 저장했어요.','success',undo());return;
 }
 if(modal.kind==='travel-assistant'){
@@ -7350,7 +7441,7 @@ if(kind==='itinerary'&&obj.fixedHour!==undefined&&obj.fixedMinute!==undefined){
 const error=validateForm(kind==='trip'&&!id?null:t,kind,obj);
 if(error){formError.textContent=error;return}
 if(kind==='itinerary'){
-  const undo=obj.startTiming?capturePlannerUndo(t):null;
+  const undo=capturePlannerUndo(t);
   const problem=savePlannerItem(t,obj,id,modal.after?modal:null);
   if(problem){formError.textContent=problem;return;}
   modal=null;
@@ -7385,14 +7476,11 @@ else{
   if(!key) return;
   const visitDate=obj.visitDate;
   delete obj.visitDate;
-  if(kind==='place'){obj.defaultDuration=Number(obj.defaultDuration??30);if(!Number.isInteger(obj.defaultDuration)||obj.defaultDuration<0||obj.defaultDuration>1440){formError.textContent='체류시간을 확인해 주세요.';return;}obj.name=obj.name.trim();const info=smartMapInfo(obj.mapLink);if(info.latitude!==undefined){obj.latitude=info.latitude;obj.longitude=info.longitude;}const hoursError=smartHoursError(obj);if(hoursError){formError.textContent=hoursError;return;}}
+  if(kind==='place'){obj.defaultDuration=Number(obj.defaultDuration??30);if(!Number.isInteger(obj.defaultDuration)||obj.defaultDuration<0||obj.defaultDuration>1440){formError.textContent='체류시간을 확인해 주세요.';return;}obj.name=obj.name.trim();obj.priority=placePriorityLabel[obj.priority]?obj.priority:'candidate';obj.tags=[...new Set(String(obj.tags||'').split(/[,，]/).map(tag=>tag.trim()).filter(Boolean))].slice(0,20);if(obj.tags.some(tag=>tag.length>30)){formError.textContent='태그는 각각 30자까지 입력해 주세요.';return;}const info=smartMapInfo(obj.mapLink);if(info.latitude!==undefined){obj.latitude=info.latitude;obj.longitude=info.longitude;}const hoursError=smartHoursError(obj);if(hoursError){formError.textContent=hoursError;return;}}
   const before=t[key];
   const priorItinerary=t.itinerary;
   const entry={id:newId(kind+'-'),...obj,...(kind==='task'||kind==='pack'?{done:false}:{})};
   const nextPlace=kind==='place'&&!id&&e.submitter?.name==='addAnother'?{kind:'place',data:{category:entry.category}}:null;
-  if(kind==='place'&&!id&&!modal.copied&&before.some(place=>(entry.googlePlaceId&&place.googlePlaceId===entry.googlePlaceId)||placeNameKey(place.name)===placeNameKey(entry.name)&&placeNameKey(place.area)===placeNameKey(entry.area))){
-    formError.textContent='같은 이름과 지역의 장소가 보관함에 있어요. 기존 장소를 일정에 담아 주세요.';return;
-  }
   if(kind==='place'&&!id&&visitDate){
     if(!dates(t.start,t.end).includes(visitDate)){formError.textContent='여행 기간 안에서 날짜를 골라 주세요.';return;}
     if(!schedulePlaces(t,visitDate,[entry],[...before,entry])){showTravelSaveError(formError);return;}
@@ -7430,7 +7518,7 @@ function refreshAtMidnight() {
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshTravelDay();refreshPlannerClock();refreshJourneyClock()}});
 function exportSchedule(id,selected='all',options={}) {
   const travel=state.trips.find(item=>item.id===id);
-  if(!travel) return null;
+  if(!travel||travel.deletedAt) return null;
   const list=dates(travel.start,travel.end);
   const dateStyle=state.settings.dateStyle;
   const journey=options.journey===true;
@@ -7468,7 +7556,7 @@ function companionData(source){
     }catch{}
     return '';
   };
-  return {version:6,settings:pick(source.settings||{},'dateStyle timeStyle'),trips:source.trips.map(t=>{
+  return {version:6,settings:pick(source.settings||{},'dateStyle timeStyle'),trips:source.trips.filter(t=>!t.deletedAt).map(t=>{
     const budget=t.companionBudget===true;
     const prices=budget?' total actualTotal':'';
     return {...pick(t,'id title country cities people start end status cover scheduleTimeZone'),companionBudget:budget,
@@ -7516,12 +7604,11 @@ window.DanyeoApp={
     state=incoming;
     const firstSnapshot=!initialSnapshotLoaded;
     initialSnapshotLoaded=true;
-    if(accountChanged||!state.trips.some(travel=>travel.id===current)){
+    if(accountChanged||!activeTrips().some(travel=>travel.id===current)){
       resetBookingComparison();
       boardPicks.clear();
-      current=state.trips[0]?.id||'';
-      ensureVisibleTravelFilter();
-      page=accountChanged&&!firstSnapshot?'settings':'home';
+      current=activeTrips()[0]?.id||'';
+      page='home';homeNav='home';statusFilter='planning';settingsFromTrip=false;travelQuery='';
       modal=null;
     }
     render();
@@ -7531,7 +7618,7 @@ window.DanyeoApp={
   rerender:()=>{if(!window.DanyeoApp.editing()) render();}
 };
 function showHomeAfterSplash() {
-  if(!restoredViewScope){page='home';restoreTravelView();}
+  page='home';homeNav='home';statusFilter='planning';settingsFromTrip=false;travelQuery='';restoreTravelView();
   modal=null;
   window.scrollTo(0,0);
   render();
@@ -7553,12 +7640,12 @@ document.addEventListener('click',async e=>{
   const box=button.closest('[data-route-kind]'),status=box.querySelector('[data-route-result]'),form=button.form;
   const origin=box.querySelector('[data-route-origin]').value.trim(),destination=box.querySelector('[data-route-destination]').value.trim();
   const selected=box.dataset.routeKind==='hotel'?'walking':form?.querySelector('[name="gapMode"]:checked')?.value;
-  const mode=({walking:'WALKING',driving:'DRIVING',taxi:'DRIVING',bus:'TRANSIT',subway:'TRANSIT',train:'TRANSIT',transit:'TRANSIT'})[selected];
+  const mode=({walking:'WALK',driving:'DRIVE',taxi:'DRIVE',bus:'TRANSIT',subway:'TRANSIT',train:'TRANSIT',transit:'TRANSIT'})[selected];
   if(!origin||!destination||!mode){status.textContent='출발·도착 장소와 지원 이동수단을 확인해 주세요. 비행기·기타는 직접 입력해 주세요.';return;}
   button.disabled=true;status.textContent='Google Maps 경로 조회 중…';
-  try{const result=await window.DanyeoPlaces.route(origin,destination,mode);if(!box.isConnected||cloudReadOnly)return;
+  try{const endpoints=['origin','destination'].map((side,i)=>{const el=box.querySelector('[data-route-'+side+']');return mode!=='TRANSIT'&&el.value===el.defaultValue&&el.dataset.placeId?'place_id:'+el.dataset.placeId:i===0?origin:destination;});const result=await window.DanyeoPlaces.route(...endpoints,mode);if(!box.isConnected||cloudReadOnly)return;
     if(origin!==box.querySelector('[data-route-origin]').value.trim()||destination!==box.querySelector('[data-route-destination]').value.trim()||(box.dataset.routeKind!=='hotel'&&selected!==form?.querySelector('[name="gapMode"]:checked')?.value)){status.textContent='조건이 변경됐어요. 다시 조회해 주세요.';return;}
     status.textContent=`Google Maps · ${result.meters.toLocaleString('ko-KR')}m / 약 ${result.minutes}분 · 실제 여행 날짜와 교통 상황에 따라 달라요. 계획 시간은 직접 입력해 주세요.`;
-  }catch(err){if(box.isConnected)status.textContent=err.message==='key'?'Google 지도 공통 키와 관리자 로그인을 확인해 주세요.':err.message==='limit'?'오늘 기기 조회 한도에 도달했어요.':'경로 조회 실패 · 장소와 Routes API 설정을 확인해 주세요.';}
+  }catch(err){if(box.isConnected)status.textContent=err.message==='key'?'Google 지도 공통 키와 관리자 로그인을 확인해 주세요.':err.message==='limit'?'오늘 기기 조회 한도에 도달했어요.':'경로 조회 실패 · '+(err.code||err.status||err.name||'오류')+' · 정확한 지점명과 도시, Routes API 활성화 및 키 제한을 확인해 주세요.';}
   finally{button.disabled=false;}
 });

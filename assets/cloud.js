@@ -1,8 +1,9 @@
 (() => {
-  if(new URLSearchParams(location.search).has('companion-preview')) return;
+  if(new URLSearchParams(location.search).has('companion-preview')&&window.parent!==window) return;
   const config=window.DANYEO_FIREBASE_CONFIG;
   const configured=!!(config?.apiKey&&config?.projectId&&config?.authDomain&&config?.appId);
   const cloudRequested=!!config?.projectId;
+  const privateEntry=!!config?.privateHome||document.documentElement?.dataset?.danyeoPrivate==='1';
   const adminEmail=String(config?.adminEmail||'').trim().toLowerCase();
   const app=window.DanyeoApp;
   const publicToken=new URLSearchParams(location.hash.slice(1)).get('share');
@@ -201,7 +202,7 @@
     else if(listState==='loading'){badge='여행 불러오는 중';tone='pending';message='서버에서 여행 목록을 확인하고 있어요.';}
     else if(config.privateHome){badge='로그인 필요';message='부부 전용 여행입니다. 관리자 계정으로 로그인해 주세요.';}else{badge='공개 여행';message='서버에서 공개 여행을 확인했어요.';}
     if(s?.error&&!s.tabConflict&&!s.saveError&&!failedLocally) message=s.error;
-    return {ready:!!s?.ready,listState,loadError,hasCache:!!s?.ready||publicLoaded,localSaved:!!s?.cache&&!failedLocally,dirty:!!s?.cache?.dirty,
+    return {authenticated:!!s,authPending:!authResolved&&!s&&publicPhase!=='error',ready:!!s?.ready,listState,loadError,hasCache:!!s?.ready||publicLoaded,localSaved:!!s?.cache&&!failedLocally,dirty:!!s?.cache?.dirty,
       canCreate:!!s?.ready&&listState==='ready'&&!s.tabConflict,canImport:!!s?.ready&&listState==='ready'&&!s.tabConflict,
       lastSync:s?.lastSync||'',backupOK:s?.backupOK,user:s?.user?.email||'',message,badge,tone,readOnly:!s||!s.ready};
   }
@@ -218,12 +219,10 @@
     return `<section class="panel sync-panel"><h2 class="heading">공용 여행 데이터</h2>
       <p class="hint" data-sync-status role="status">${esc(ui.message)}</p>${s?.saveError&&s.cache?.dirty?`<p class="form-error">서버 저장 오류: ${esc(s.saveErrorCode||'unknown')} · 미동기화 변경을 보호하고 있어요. 백업 후 다시 동기화해 주세요.</p>`:''}
       ${!configured?'<p>Firebase 웹 앱을 연결하면 모든 방문자가 같은 최신 여행을 볼 수 있어요.</p>':
-        s?`<p>관리자 계정으로 로그인했어요.</p><p class="hint">마지막 서버 확인: ${esc(s.lastSync?new Date(s.lastSync).toLocaleString('ko-KR'):'아직 확인되지 않음')} · 복구 기록: ${s.backupOK===true?'보관됨':s.backupOK===false?'보관 실패':'확인 중'}</p><div class="flexgap">
+        s?`<p><strong>관리자 인증 완료</strong></p><p class="hint">마지막 서버 확인: ${esc(s.lastSync?new Date(s.lastSync).toLocaleString('ko-KR'):'아직 확인되지 않음')} · 복구 기록: ${s.backupOK===true?'보관됨':s.backupOK===false?'보관 실패':'확인 중'}</p><div class="flexgap">
           ${s.conflict?button('resolve','겹치는 항목 확인'):''}${s.tabConflict?'<button class="btn ghost" type="button" data-sync-action="reload">최신 기기 저장본 다시 열기</button>':''}${ui.listState==='error'||ui.listState==='loading'?button('retry','다시 연결'):s.cache?.dirty&&!s.conflict&&!s.tabConflict?button('retry','다시 동기화'):''}${data?button('import','이 브라우저의 여행 가져오기'):''}
           ${s.ready?button('backup','현재 데이터 백업')+button('recover','복구 기록 확인'):''}${button('sign-out','로그아웃')}</div>`:
-          `<p>${config.privateHome?'부부 전용 여행입니다. 전체일정 공유 링크만 외부에 공개해요.':'여행은 공개되어 있어요. 수정은 관리자만 할 수 있어요.'}</p>${adminEmail?'':`<p class="form-error">firebase-config.js에 관리자 이메일을 먼저 입력해 주세요.</p>`}
-          ${ui.listState==='error'?button('retry','다시 연결'):''}<form data-sync-login class="admin-login-form"><label>관리자 비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
-          <button class="btn" type="submit" ${adminEmail?'':'disabled'}>관리자 로그인</button><p data-login-error class="form-error" role="alert"></p></form>`}
+          `<p>로그인 화면에서 관리자 인증을 완료해 주세요.</p>${ui.listState==='error'?button('retry','다시 연결'):''}`}
     </section>`;
   }
   const doc=(...path)=>services.dbApi.doc(services.db,...path);
@@ -279,7 +278,7 @@
     publicUnsubscribe?.();publicUnsubscribe=null;
     app.setReadOnly(true);
     if(!services||publicToken||session||!authResolved) return;
-    if(config.privateHome){publicPhase="ready";publicError="";publicLoaded=false;app.loadSnapshot(JSON.parse(empty()),false);update(true);return;}
+    if(privateEntry){publicPhase="ready";publicError="";publicLoaded=false;app.loadSnapshot(JSON.parse(empty()),false);update(true);return;}
     publicUnsubscribe=services.dbApi.onSnapshot(publishedDoc(),{includeMetadataChanges:true},snapshot=>{
       if(session||snapshot.metadata?.fromCache||snapshot.metadata?.hasPendingWrites) return;
       void loadPublished();
@@ -352,20 +351,24 @@
         const ancestor=base?JSON.parse(base):null;
         // There is no intentional whole-trip deletion flow. A stale/empty draft must never delete server trips.
         const safeLocal=retainTrips(local,remote);
-        const result=window.DanyeoMerge.merge(ancestor,safeLocal,remote);
-        if(result.conflicts.length){
-          verified(s,m,text);
-          const prior=s.conflict;
-          s.conflict={m,text,remote,ancestor,entries:result.conflicts};
-          if(prior?.archiveRecord?.local.serialized===s.cache.serialized&&prior.text===text){s.conflict.archiveRecord=prior.archiveRecord;s.conflict.archivePromise=prior.archivePromise;s.conflict.archiveOK=prior.archiveOK;}
-          void archiveConflict(s,s.conflict);
-          return;
+        const result=window.DanyeoMerge.merge(ancestor,safeLocal,remote,{}, {remoteWins:true});
+        if(result.conflicts.length||result.automatic.length){
+          const prior=s.conflict, draft=s.cache;
+          const pending={m,text,remote,ancestor,entries:result.conflicts};
+          if(prior?.archiveRecord?.local.serialized===draft.serialized&&prior.text===text){pending.archiveRecord=prior.archiveRecord;pending.archivePromise=prior.archivePromise;pending.archiveOK=prior.archiveOK;}
+          if(result.conflicts.length){verified(s,m,text);s.conflict=pending;void archiveConflict(s,pending);return;}
+          // Automatic decisions are silent only after both original drafts are durable.
+          const archived=await archiveConflict(s,pending);
+          if(s!==session)return;
+          if(s.cache!==draft||(app.syncEditing?.()??app.editing())){s.deferred=true;return;}
+          if(!archived){s.serverPhase='error';s.loadError='복구 기록을 저장하지 못해 자동 병합을 보류했어요. 기기 저장본을 백업해 주세요.';return;}
+          s.conflict=null;
         }
         // Preserve every existing remote trip, regardless of legacy merge decisions.
         const merged=retainTrips(result.data,remote);
         // Do not rewrite a server revision that already contains the recovered draft.
-        const unchanged=JSON.stringify(merged)===JSON.stringify(remote);
-        applyRemote(s,m,text,merged,!unchanged||!!m.revision&&m.audience!=='companion-v1');
+        const unchanged=JSON.stringify({...merged,savedAt:remote.savedAt})===JSON.stringify(remote);
+        applyRemote(s,m,text,unchanged?remote:merged,!unchanged||!!m.revision&&m.audience!=='companion-v1');
       }else{
         if(s.cache&&JSON.parse(s.cache.serialized).trips.length&&!remote.trips.length) throw new Error('서버 여행 목록이 비어 있어 기기 저장본을 보호하고 있어요. 복구 기록을 확인해 주세요.');
         applyRemote(s,m,text,remote,!!m.revision&&m.audience!=='companion-v1');
@@ -408,7 +411,7 @@
     s.error='';if(!s.permissionDenied)s.saveError='';
     if(s.conflict){
       const c=s.conflict;
-      c.entries=window.DanyeoMerge.merge(c.ancestor,retainTrips(next,c.remote),c.remote).conflicts;
+      c.entries=window.DanyeoMerge.merge(c.ancestor,retainTrips(next,c.remote),c.remote,{}, {remoteWins:true}).conflicts;
       void archiveConflict(s,c);
       if(!c.entries.length){s.conflict=null;s.deferred=true;s.serverPhase='loading';}
     }
@@ -498,12 +501,12 @@
     return {...entry,url:url.href};
   }
   function watchAdmin(s){
-    s.unsubscribe?.();
+    s.unsubscribe?.();s.listenerFailed=false;
     s.unsubscribe=services.dbApi.onSnapshot(manifest(s),{includeMetadataChanges:true},snapshot=>{
       if(s!==session||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites) return;
       try{void receive(s,metadata(snapshot));}catch(error){s.serverPhase='error';s.loadError=error.message;update(true);}
     },error=>{
-      if(s===session){s.serverPhase='error';s.loadError=error?.code==='permission-denied'?'Firestore 조회 권한을 확인해 주세요.':'Firestore에 연결하지 못했어요. 다시 연결해 주세요.';update(true);}
+      if(s===session){s.listenerFailed=true;s.serverPhase='error';s.loadError=error?.code==='permission-denied'?'Firestore 조회 권한을 확인해 주세요.':'Firestore에 연결하지 못했어요. 다시 연결해 주세요.';update(true);}
     });
   }
   async function authChanged(user){
@@ -560,7 +563,7 @@
     const path='https://www.gstatic.com/firebasejs/13.4.0/';
     const [base,authApi,dbApi]=await withDeadline(Promise.all([import(path+'firebase-app.js'),import(path+'firebase-auth.js'),import(path+'firebase-firestore.js')]));
     const firebase=base.initializeApp(config);
-    services={authApi,dbApi,auth:authApi.getAuth(firebase),db:dbApi.getFirestore(firebase)};
+    services={authApi,dbApi,auth:privateEntry?authApi.initializeAuth(firebase,{persistence:authApi.browserSessionPersistence}):authApi.getAuth(firebase),db:dbApi.getFirestore(firebase)};
     if(publicToken){
       if(!/^[a-f0-9]{32}$/.test(publicToken)){
         window.DanyeoExport.showShared(null,'공유 주소를 확인해 주세요.');return;
@@ -580,6 +583,7 @@
     watchAuth();
     setInterval(()=>{
       const s=session;
+      if(s?.ready&&s.listenerFailed&&navigator.onLine&&!s.loading&&!s.saving&&!s.permissionDenied){watchAdmin(s);}
       if(s?.deferred&&!s.loading&&!s.saving&&!(app.syncEditing?.()??app.editing())){
         s.deferred=false;
         refresh(s);
@@ -621,7 +625,7 @@
       const choices=Object.fromEntries(c.entries.map((entry,index)=>[entry.id,input.get('conflict-'+index)]));
       try{
         const draft=s.cache;
-        const result=window.DanyeoMerge.merge(c.ancestor,retainTrips(JSON.parse(draft.serialized),c.remote),c.remote,choices);
+        const result=window.DanyeoMerge.merge(c.ancestor,retainTrips(JSON.parse(draft.serialized),c.remote),c.remote,choices,{remoteWins:true});
         if(result.conflicts.length){note.textContent='남길 내용을 고르거나, 창을 닫고 다시 확인해 주세요.';return;}
         const durable=await archiveConflict(s,c);
         if(!durable){note.textContent='양쪽 원본을 기기에 보관할 수 없어요. 원본을 백업하고 저장 공간을 확인해 주세요.';return;}

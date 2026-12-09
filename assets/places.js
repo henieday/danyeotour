@@ -64,7 +64,7 @@ window.DanyeoPlaces = (() => {
   }
   function categoryFor(place){
     const type=String(place.primaryType||'').toLowerCase();
-    if(/bakery|dessert|ice_cream|confectionery/.test(type))return '빵·디저트';
+    if(/bakery|dessert|ice_cream|confectionery/.test(type))return '카페';
     if(/cafe|coffee/.test(type))return '카페';
     if(/hotel|lodging|hostel|resort|guest_house/.test(type))return '숙소';
     if(/restaurant|food|meal|bar/.test(type))return '식당';
@@ -149,7 +149,7 @@ window.DanyeoPlaces = (() => {
       saved.value=placeId;
       if(p.regularOpeningHours?.weekdayDescriptions)sessionHours.set(placeId,{time:Date.now(),days:p.regularOpeningHours.weekdayDescriptions});
       if(generated.get(form)?.has('name')){const saveName=savedLabel(raw,placeId);line(panel,'자동 입력된 Google 이름을 그대로 영구 저장하지 않아요. 현재 저장용 이름: '+saveName+' · 이름 칸을 직접 수정하면 그 이름을 저장해요.');}
-      line(panel,'Google 상세정보는 연결 ID로 다시 조회합니다. 직접 입력한 주소·분류·메모만 저장하며 자동 표시한 분류는 직접 선택하면 저장돼요.');
+      line(panel,'Google 상세정보는 연결 ID로 다시 조회합니다. 일정 상세에서도 주소·영업시간·전화번호를 확인할 수 있어요.');
     }
     job.timer=setTimeout(async()=>{try{
       if(!active())return;
@@ -194,11 +194,12 @@ window.DanyeoPlaces = (() => {
   });
   async function route(origin,destination,mode){
     if(cloudReadOnly||!key())throw Error('key');
-    if(!origin||!destination||!['WALKING','DRIVING','TRANSIT'].includes(mode))throw Error('route-input');
-    await sdk();if(cloudReadOnly)throw Error('key');
+    if(!origin||!destination||!['WALK','DRIVE','TRANSIT'].includes(mode))throw Error('route-input');
+    const {Place}=await sdk();if(cloudReadOnly)throw Error('key');
+    const endpoint=value=>value.startsWith('place_id:')?new Place({id:value.slice(9)}):value;
     const {Route}=await google.maps.importLibrary('routes');
     await reserve();if(cloudReadOnly)throw Error('key');
-    const {routes}=await Route.computeRoutes({origin,destination,travelMode:mode,fields:['distanceMeters','durationMillis']});
+    const {routes}=await Route.computeRoutes({origin:endpoint(origin),destination:endpoint(destination),travelMode:mode,fields:['distanceMeters','durationMillis']});
     const r=routes?.[0];if(!r||!Number.isFinite(r.distanceMeters)||!Number.isFinite(r.durationMillis)||r.distanceMeters<0||r.durationMillis<0)throw Error('route-empty');
     return {meters:r.distanceMeters,minutes:Math.ceil(r.durationMillis/60000)};
   }

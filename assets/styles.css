@@ -2654,3 +2654,42 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
 .planner-timing-options input:focus-visible+span{outline:2px solid #2555f6;}
 .planner-manual-start{display:none;}
 .planner-start-timing:has(input[value="manual"]:checked) .planner-manual-start{display:block;margin-top:8px;}
+
+.route-station-label{display:none}.modal:has(input[name="gapMode"]:is([value="bus"],[value="subway"],[value="train"],[value="flight"]):checked) .route-station-label{display:inline}.modal:has(input[name="gapMode"]:is([value="bus"],[value="subway"],[value="train"],[value="flight"]):checked) .route-generic-label{display:none}
+
+.route-inline-stations{display:none}.planner-transfer form:has(select[name="travelMode"] option:is([value="bus"],[value="subway"],[value="train"],[value="flight"]):checked) .route-inline-stations{display:grid;gap:8px}.route-inline-stations label{display:grid;gap:4px}
+
+/* V5.6.3: travel search, planner history and place curation. */
+.travel-search{display:flex;align-items:center;gap:10px;margin:0 0 16px}.travel-search .field{width:min(100%,420px);min-height:44px}.travel-search .hint{white-space:nowrap}
+.planner-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.place-priority-tag{border:1px solid transparent}.place-priority-tag.priority-must{background:#fff0f1;color:#a51f30;border-color:#efb4b6}.place-priority-tag.priority-prefer{background:#fff7df;color:#8a5800;border-color:#ead28a}.place-priority-tag.priority-candidate{background:#f3f5f8;color:#596579;border-color:#dce1e9}
+.place-tag-list{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.place-tag-list span{font-size:12px;color:#3957a5;background:#edf2ff;border-radius:999px;padding:4px 8px}
+@media(max-width:600px){.travel-search{align-items:stretch;flex-direction:column}.travel-search .field{width:100%}.planner-heading-actions{justify-content:flex-start;width:100%}}
+
+.cover-actions{z-index:5;overflow:visible}.cover-actions summary{cursor:pointer;list-style:none;font-size:20px;line-height:1}.cover-actions summary::-webkit-details-marker{display:none}.cover-action-list{position:absolute;right:0;top:100%;min-width:110px;background:white;color:#172033;border:1px solid #e0e5ee;border-radius:10px;box-shadow:0 8px 24px #10204025;padding:5px;display:grid;gap:2px}.cover-action-list button{background:white;border:0;padding:10px;text-align:left;border-radius:6px;color:inherit;cursor:pointer}.cover-action-list button:hover{background:#edf2ff}.cover-action-list .danger{color:#b42332}.cover-dialog{max-height:90vh;overflow:auto}
+
+@media(max-width:767px){.danyeo-nav.trip-nav{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+/* Private entry: no travel content is rendered before Firebase authentication. */
+.private-login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#f6f8fc;box-sizing:border-box}
+.private-login-card{width:min(100%,380px);background:#fff;border:1px solid #e2e8f0;border-radius:24px;padding:32px;box-sizing:border-box;text-align:center}
+.private-login-card img{max-width:70%;height:auto;margin:0 auto 24px;display:block}.private-login-card h1{font-size:24px;margin:0 0 8px}.private-login-card p{color:#64748b;font-size:14px;margin:0 0 24px}.private-login-card form{text-align:left;display:grid;gap:14px}.private-login-card input,.private-login-card button{width:100%;box-sizing:border-box}.private-login-card .form-error{color:#b42332;margin:0;min-height:18px}
+
+/* V5.6.7: compact, accessible place selection in both library views. */
+.journey-board-library li{grid-template-columns:20px minmax(0,1fr) auto;gap:4px;padding:4px 0;align-items:center}
+.journey-board-library li .v551-drag-grip{width:20px;display:grid;place-items:center;color:var(--muted);min-height:40px;touch-action:none}
+.journey-board-library .journey-library-choice{padding:8px 6px;gap:3px;min-width:0;min-height:48px;border:1px solid transparent;border-radius:9px}
+.journey-board-library .journey-library-choice>span{font-size:13px;font-weight:650;line-height:1.35}
+.journey-board-library .journey-library-choice>small{font-size:11px;line-height:1.35;white-space:normal}
+.journey-board-library .journey-library-choice[aria-pressed=true]{border-color:var(--blue);background:var(--blue2);color:var(--blue)}
+.board-library-actions{display:flex;align-items:center;gap:3px;flex-shrink:0}
+.board-library-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:2px;padding:0 6px;min-height:36px;white-space:nowrap;font-size:11px}
+.board-library-actions .board-library-edit{width:30px;padding:0;color:var(--muted)}
+.board-library-actions .board-library-add{color:var(--blue);font-weight:650}
+.board-library-footer{display:grid;gap:8px;margin-top:8px}.board-library-new{display:flex;align-items:center;justify-content:center;gap:4px;width:100%}
+.board-library-selection{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center}.board-library-selection .btn{min-height:40px}
+.planner-places .placecard[data-place-pick]{cursor:pointer}.planner-places .placecard .planner-place-choice[aria-pressed=true]{color:var(--blue)}
+.planner-places .placecard[data-place-pick] .planner-place-choice{padding:4px 0 4px 25px;position:relative;text-align:left;width:100%}
+.planner-places .placecard[data-place-pick] .planner-place-choice::before{content:'';position:absolute;left:0;top:7px;width:16px;height:16px;border:1px solid #b9c3d4;border-radius:5px;background:var(--white)}
+.planner-places .placecard[data-place-pick] .planner-place-choice[aria-pressed=true]::before{content:'✓';display:grid;place-items:center;background:var(--blue);color:#fff;border-color:var(--blue);font-size:12px;font-weight:700}
+@media(max-width:767px){.board-library-actions .btn{min-height:44px}.board-library-actions .board-library-edit{width:38px}.journey-board-library li{grid-template-columns:24px minmax(0,1fr) auto;gap:5px}.journey-board-library li .v551-drag-grip{width:24px}.journey-board-library .journey-library-choice>span{font-size:14px}}
