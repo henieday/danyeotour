@@ -192,14 +192,14 @@ window.DanyeoPlaces = (() => {
     }
 
   });
-  async function route(origin,destination,mode){
+  async function route(origin,destination,mode,transitMode){
     if(cloudReadOnly||!key())throw Error('key');
-    if(!origin||!destination||!['WALK','DRIVE','TRANSIT'].includes(mode))throw Error('route-input');
+    if(!origin||!destination||!['WALKING','DRIVING','TRANSIT'].includes(mode))throw Error('route-input');
     const {Place}=await sdk();if(cloudReadOnly)throw Error('key');
     const endpoint=value=>value.startsWith('place_id:')?new Place({id:value.slice(9)}):value;
     const {Route}=await google.maps.importLibrary('routes');
     await reserve();if(cloudReadOnly)throw Error('key');
-    const {routes}=await Route.computeRoutes({origin:endpoint(origin),destination:endpoint(destination),travelMode:mode,fields:['distanceMeters','durationMillis']});
+    const {routes}=await Route.computeRoutes({origin:endpoint(origin),destination:endpoint(destination),travelMode:mode,fields:['distanceMeters','durationMillis'],...(mode==='TRANSIT'&&['BUS','SUBWAY','TRAIN'].includes(transitMode)?{transitPreference:{allowedTransitModes:[transitMode]}}:{})});
     const r=routes?.[0];if(!r||!Number.isFinite(r.distanceMeters)||!Number.isFinite(r.durationMillis)||r.distanceMeters<0||r.durationMillis<0)throw Error('route-empty');
     return {meters:r.distanceMeters,minutes:Math.ceil(r.durationMillis/60000)};
   }

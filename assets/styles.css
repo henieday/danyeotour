@@ -2693,3 +2693,14 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
 .planner-places .placecard[data-place-pick] .planner-place-choice::before{content:'';position:absolute;left:0;top:7px;width:16px;height:16px;border:1px solid #b9c3d4;border-radius:5px;background:var(--white)}
 .planner-places .placecard[data-place-pick] .planner-place-choice[aria-pressed=true]::before{content:'✓';display:grid;place-items:center;background:var(--blue);color:#fff;border-color:var(--blue);font-size:12px;font-weight:700}
 @media(max-width:767px){.board-library-actions .btn{min-height:44px}.board-library-actions .board-library-edit{width:38px}.journey-board-library li{grid-template-columns:24px minmax(0,1fr) auto;gap:5px}.journey-board-library li .v551-drag-grip{width:24px}.journey-board-library .journey-library-choice>span{font-size:14px}}
+
+/* V5.6.8 route estimate confirmation */
+.route-apply-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}.route-apply-actions>span{flex-basis:100%}.route-apply-actions .btn{min-height:40px}
+
+/* V5.6.9 manual scheduled transport */
+.scheduled-transfer-times{display:none}
+#data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) .scheduled-transfer-times,.planner-transfer form:has(select[name="travelMode"] option:is([value="train"],[value="flight"]):checked) .scheduled-transfer-times{display:block}
+#data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) :is([data-route-lookup],[data-route-result],.route-lookup-heading){display:none}
+.scheduled-transfer-times .form-optional-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.scheduled-transfer-times .form-optional{margin-top:8px}
+
+#data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) .gap-duration-field,.planner-transfer form:has(select[name="travelMode"] option:is([value="train"],[value="flight"]):checked) .inline-duration-field{display:none}

@@ -1309,6 +1309,15 @@ function itineraryDayStart(t,date) {
   const first=scheduleGroup(t,date)[0];
   return itineraryMinute(t.scheduleDays?.[date])??itineraryMinute(first?.start)??540;
 }
+function scheduledTransferMode(mode){return mode==='train'||mode==='flight';}
+function scheduledTransferMinutes(departure,arrival,dayOffset='',zoneDelta=0){
+  const from=itineraryMinute(departure),to=itineraryMinute(arrival),zone=Number(zoneDelta||0);
+  if(from===null||to===null||!Number.isFinite(zone)||Math.abs(zone)>24||!Number.isInteger(zone*60))return null;
+  const offset=String(dayOffset)===''?(to-from-zone*60<0?1:0):Number(dayOffset);
+  if(![0,1,2].includes(offset))return null;
+  const minutes=to+offset*1440-from-zone*60;
+  return Number.isInteger(minutes)&&minutes>=0&&minutes<=1440?minutes:null;
+}
 function itineraryLeg(item,previous) {
   if(!previous||item.inboundFromId!==undefined&&item.inboundFromId!==previous.id) return {travelMinutes:null,windowMinutes:0};
   return {
@@ -1332,7 +1341,8 @@ function recalculateItineraryDay(t,date,ordered,start=itineraryDayStart(t,date),
     const previous=ordered[index-1],leg=itineraryLeg(item,previous);
     const earliest=cursor+(leg.travelMinutes??0);
     const manualGap=previous&&item.inboundFromId===previous.id&&Number.isInteger(item.manualGapMinutes)?item.manualGapMinutes:null;
-    const planned=Math.max(0,cursor+(manualGap===null?Math.max(leg.windowMinutes,leg.travelMinutes??0):(leg.travelMinutes??0)+manualGap));
+    const scheduledArrival=previous&&item.inboundFromId===previous.id&&item.routeDeparture&&item.routeArrival&&scheduledTransferMode(item.travelMode)&&Number(item.routeZoneDelta||0)===0&&scheduledTransferMinutes(item.routeDeparture,item.routeArrival,item.routeDayOffset,0)!==null?itineraryMinute(item.routeDeparture)+(previous.scheduleStartOffset||0)*1440+scheduledTransferMinutes(item.routeDeparture,item.routeArrival,item.routeDayOffset,0):null;
+    const planned=Math.max(0,cursor+(manualGap===null?Math.max(leg.windowMinutes,leg.travelMinutes??0):(leg.travelMinutes??0)+manualGap),scheduledArrival??0);
     const from=index===fromIndex&&keepStart?(itineraryStartMinute(item)??earliest):
       fixed?(itineraryStartMinute(item)??earliest):planned;
     const to=from+duration;
@@ -1341,7 +1351,7 @@ function recalculateItineraryDay(t,date,ordered,start=itineraryDayStart(t,date),
       inboundFromId:previous?.id??null,travelMinutes:leg.travelMinutes,inboundWindowMinutes:manualGap===null?leg.windowMinutes:Math.max(0,manualGap)+(leg.travelMinutes??0),
       ...(manualGap!==null||item.manualGapMinutes!==undefined?{manualGapMinutes:manualGap}:{}),
       travelMode:item.inboundFromId!==undefined&&item.inboundFromId!==(previous?.id??null)?'':item.travelMode||'',
-      ...(item.inboundFromId!==undefined&&item.inboundFromId!==(previous?.id??null)?{routeOrigin:'',routeDestination:''}:{}),
+      ...(item.inboundFromId!==undefined&&item.inboundFromId!==(previous?.id??null)?{routeOrigin:'',routeDestination:'',routeDeparture:'',routeArrival:'',routeDayOffset:'',routeZoneDelta:0}:{}),
       ...(item.travelMemo!==undefined?{travelMemo:item.inboundFromId!==undefined&&item.inboundFromId!==(previous?.id??null)?'':item.travelMemo}:{}),
       scheduleStartOffset:Math.floor(from/1440),scheduleEndOffset:Math.floor(to/1440)};
   });
@@ -1620,7 +1630,7 @@ function setPlannerTravelMinutes(t,date,id,minutes,clearWindow=false,travelMode,
   const newWindow=clearWindow?0:wait?wait+(minutes??0):0;
   const memo=travelMemo===undefined?(rows[index].inboundFromId===undefined||rows[index].inboundFromId===previous.id?rows[index].travelMemo||'':''):String(travelMemo).trim().slice(0,500);
   let undo=null;
-  if(leg.travelMinutes!==minutes||clearWindow&&(leg.windowMinutes||Number.isInteger(rows[index].manualGapMinutes))||rows[index].travelMode!==nextMode||memo!==(rows[index].travelMemo||'')||stations&&(stations.routeOrigin!==(rows[index].routeOrigin||'')||stations.routeDestination!==(rows[index].routeDestination||''))){
+  if(leg.travelMinutes!==minutes||clearWindow&&(leg.windowMinutes||Number.isInteger(rows[index].manualGapMinutes))||rows[index].travelMode!==nextMode||memo!==(rows[index].travelMemo||'')||stations&&(stations.routeOrigin!==(rows[index].routeOrigin||'')||stations.routeDestination!==(rows[index].routeDestination||'')||['routeDeparture','routeArrival','routeDayOffset','routeZoneDelta'].some(k=>String(stations[k]??'')!==String(rows[index][k]??'')))){
     undo=capturePlannerUndo(t);
     rows[index]={...rows[index],travelMinutes:minutes,travelMode:nextMode,travelMemo:minutes===null?'':memo,...(stations||{}),inboundFromId:previous.id,inboundWindowMinutes:newWindow,...(clearWindow?{manualGapMinutes:null}:{})};
     const start=itineraryDayStart(t,date),days={...t.scheduleDays,[date]:itineraryClock(start)};
@@ -3449,8 +3459,21 @@ function formOptionalSection(title,fields,open=false) {
   return `<details class="form-optional" ${open?'open':''}><summary>${E(title)}</summary>
     <div class="form-optional-fields">${fields}</div></details>`;
 }
+function scheduledTransferData(values,mode){
+  const timed=scheduledTransferMode(mode),read=k=>String(values.get(k)??'').trim();
+  const departure=timed?read('routeDeparture'):'',arrival=timed?read('routeArrival'):'',dayOffset=timed?read('routeDayOffset'):'',zoneDelta=timed?Number(read('routeZoneDelta')||0):0;
+  const stations={routeOrigin:read('routeOrigin').slice(0,300),routeDestination:read('routeDestination').slice(0,300),routeDeparture:departure,routeArrival:arrival,routeDayOffset:dayOffset,routeZoneDelta:zoneDelta};
+  return {stations,minutes:timed&&(departure||arrival)?scheduledTransferMinutes(departure,arrival,dayOffset,zoneDelta):null,hasTimes:!!(departure||arrival)};
+}
+function scheduledTransferFields(leg={}){
+  return `<div class="fgroup full scheduled-transfer-times"><div class="form-optional-fields"><div><span class="clock-field-name">출발시간</span>${clockField('routeDeparture','출발시간',leg.routeDeparture||'',{required:true})}</div><div><span class="clock-field-name">도착시간</span>${clockField('routeArrival','도착시간',leg.routeArrival||'',{required:true})}</div></div><details class="form-optional"><summary>날짜 변경 · 시차 (선택)</summary><div class="form-optional-fields"><label>도착 날짜<select name="routeDayOffset"><option value="" ${String(leg.routeDayOffset??'')===''?'selected':''}>자동</option>${[0,1,2].map(n=>`<option value="${n}" ${String(leg.routeDayOffset)===String(n)?'selected':''}>${n===0?'당일':n+'일 후'}</option>`).join('')}</select></label><label>도착지 시차 (시간)<input name="routeZoneDelta" type="number" min="-24" max="24" step="any" value="${E(leg.routeZoneDelta??0)}"></label></div><small class="hint">예: 도착지 시간이 출발지보다 1시간 빠르면 +1.</small></details><p class="hint">입력한 시각으로 이동시간을 계산해요. 기존 예약시간은 유지해요.</p></div>`;
+}
 function routeLookupFields(origin,destination,kind,leg={},ids={}){
-  return `<div class="fgroup full v557-route" data-route-kind="${E(kind)}"><label>Google Maps 경로 조회</label><div class="form-optional-fields"><label><span class="route-generic-label">출발 장소</span><span class="route-station-label">출발 역·공항·정류장</span><input type="text" data-route-origin data-place-id="${E(leg.routeOrigin?'':ids.origin||'')}" ${kind==='gap'?'name="routeOrigin"':''} value="${E(leg.routeOrigin||origin||'')}" placeholder="도시와 정확한 장소명"></label><label><span class="route-generic-label">도착 장소</span><span class="route-station-label">도착 역·공항·정류장</span><input type="text" data-route-destination data-place-id="${E(leg.routeDestination?'':ids.destination||'')}" ${kind==='gap'?'name="routeDestination"':''} value="${E(leg.routeDestination||destination||'')}" placeholder="도시와 정확한 장소명"></label></div><button type="button" class="btn ghost" data-route-lookup>거리 · 이동시간 조회</button><p class="hint" role="status" data-route-result>Google Maps · 예상 시간입니다. 조회 후 계획 시간을 입력해 주세요.</p></div>`;
+  // Old automatically generated route labels may contain trip metadata. Preserve genuine user edits.
+  const cleanSaved=(saved,name,oldQuery)=>saved&&saved!==oldQuery?saved:name||'';
+  const originText=cleanSaved(leg.routeOrigin,origin,ids.oldOrigin),destinationText=cleanSaved(leg.routeDestination,destination,ids.oldDestination);
+  const originId=originText===origin?ids.origin||'':'',destinationId=destinationText===destination?ids.destination||'':'';
+  return `<div class="fgroup full v557-route" data-route-kind="${E(kind)}"><label class="route-lookup-heading">Google Maps 경로 조회</label><div class="form-optional-fields"><label>출발<input type="text" data-route-origin data-place-id="${E(originId)}" ${kind==='gap'?'name="routeOrigin"':''} value="${E(originText)}" placeholder="도시와 정확한 장소명"></label><label>도착<input type="text" data-route-destination data-place-id="${E(destinationId)}" ${kind==='gap'?'name="routeDestination"':''} value="${E(destinationText)}" placeholder="도시와 정확한 장소명"></label></div>${kind==='gap'?scheduledTransferFields(leg):''}<button type="button" class="btn ghost" data-route-lookup>거리 · 이동시간 조회</button><p class="hint" role="status" data-route-result>${kind==='gap'?'Google Maps · 예상 시간은 조회 후 적용할 수 있어요.':'Google Maps · 조회 후 계획 시간을 직접 입력해 주세요.'}</p></div>`;
 }
 function bookingDistanceFields(group,data){
   const distance=stayDistance(data,group);
@@ -3459,7 +3482,7 @@ function bookingDistanceFields(group,data){
   return `<div class="fgroup full stay-distance-fields">
     <p id="booking-distance-reference" class="hint">${group.distanceReference?E(group.distanceReference)+' 기준으로 지도에서 확인한 값을 입력해 주세요.':'숙소 그룹에서 거리 기준 장소를 먼저 설정해 주세요.'}</p>
     <fieldset id="booking-distance-fields" class="booking-fieldset" data-group="${E(group.id)}" ${group.distanceReference?'':'disabled inert'}>
-      <legend>기준 장소까지</legend><div class="form-optional-fields">${meters+minutes}</div>${routeLookupFields([data.name,data.location,trip()?.cities,trip()?.country].filter(Boolean).join(' '),[group.distanceReference,trip()?.cities,trip()?.country].filter(Boolean).join(' '),'hotel')}
+      <legend>기준 장소까지</legend><div class="form-optional-fields">${meters+minutes}</div>${routeLookupFields(data.name,group.distanceReference,'hotel')}
     </fieldset></div>`;
 }
 function updateBookingDistance(t,groupId){
@@ -4385,7 +4408,7 @@ function plannerTransfer(item,status) {
     ?status.overlap?`<span class="transfer-late">${status.overlapMinutes}분 늦어요</span>`
       :wait>0?`<span class="transfer-buffer">여유 ${waitLabel}</span>`:''
     :'';
-  const transferText=transferLabel+(gap?' · '+gap:'')+(item.routeOrigin&&item.routeDestination?' · '+E(item.routeOrigin)+' → '+E(item.routeDestination):'');
+  const transferText=transferLabel+(gap?' · '+gap:'')+(item.routeOrigin&&item.routeDestination?' · '+E(item.routeOrigin)+(item.routeDeparture?' '+E(item.routeDeparture):'')+' → '+E(item.routeDestination)+(item.routeArrival?' '+E(item.routeArrival):''):'');
   return `<div class="planner-transfer${minutes===null?' planner-transfer-unscheduled':''}" data-live-transfer>
     <div class="planner-transfer-rail"><span class="planner-now" data-live-marker hidden></span></div>
     <div class="planner-transfer-body">
@@ -4393,10 +4416,10 @@ function plannerTransfer(item,status) {
       <details class="planner-mobile-control">
       <summary id="planner-transfer-${id}">${transferText}</summary>
       ${wait>0&&!fixed?`<small class="hint">여유 ${waitLabel}</small>`:''}
-      <form data-plan-travel-form><span class="clock-field-name">이동 시간</span>
-        ${clockField('travelMinutes',item.name+'까지 이동 시간',minutes??'',{duration:true,defaultMinute:15})}
+      <form data-plan-travel-form><div class="inline-duration-field"><span class="clock-field-name">이동 시간</span>
+        ${clockField('travelMinutes',item.name+'까지 이동 시간',minutes??'',{duration:true,defaultMinute:15})}</div>
         <label class="planner-inline-mode">이동수단<select name="travelMode">${pairsOptions([['','도보'],...transportOptions.filter(([v])=>v!=='transit'||item.travelMode==='transit')],item.travelMode||'')}</select></label>
-        <div class="route-inline-stations"><label>출발 역·공항·정류장<input name="routeOrigin" value="${E(item.routeOrigin||'')}" maxlength="300"></label><label>도착 역·공항·정류장<input name="routeDestination" value="${E(item.routeDestination||'')}" maxlength="300"></label></div><button class="btn tiny soft" type="submit">저장</button>
+        <div class="route-inline-stations"><label>출발<input name="routeOrigin" value="${E(item.routeOrigin||'')}" maxlength="300"></label><label>도착<input name="routeDestination" value="${E(item.routeDestination||'')}" maxlength="300"></label></div>${scheduledTransferFields(item)}<button class="btn tiny soft" type="submit">저장</button>
         ${minutes!=null?'<button class="btn tiny ghost" type="submit" name="clear" value="yes" formnovalidate>지우기</button>':''}
         ${wait>0&&!fixed?'<button class="btn tiny ghost" type="submit" name="clear-wait" value="yes" formnovalidate>여유 시간 지우기</button>':''}
       </form></details>${arrival}
@@ -5993,7 +6016,7 @@ if(kind==='itinerary'){title=modal.copied?'일정 복제':editing?'일정 수정
       const tabs=`<div class="v51-tabs full"><button type="button" class="btn ${modal.gapTravel?'ghost':'soft'}" data-act="gap-tab" data-id="schedule" aria-pressed="${!modal.gapTravel}">일정 추가</button><button type="button" class="btn ${modal.gapTravel?'soft':'ghost'}" data-act="gap-tab" data-id="travel" aria-pressed="${!!modal.gapTravel}">이동 추가</button></div>`;
       if(modal.gapTravel){
         const valid=next&&prev&&(next.inboundFromId===undefined||next.inboundFromId===prev.id);
-        fields=tabs+`<p class="hint full">${E(prev?.name||'')} → ${E(next?.name||'')} · 이동시간은 한 번만 입력해 주세요.</p><fieldset class="full v512-mode-field"><legend>이동수단</legend><div class="v512-mode-grid">${['walking','bus','flight','train','taxi','subway','driving','other'].map(mode=>`<label class="v512-mode-card"><input type="radio" name="gapMode" value="${mode}" ${mode===(valid&&next.travelMode||'walking')?'checked':''} required><span>${travelModeIcon(mode)}<span>${E(transportOptions.find(([v])=>v===mode)[1])}</span></span></label>`).join('')}</div></fieldset><div class="fgroup full"><span class="clock-field-name">이동시간</span>${clockField('gapMinutes','이동시간',leg.travelMinutes??15,{duration:true,required:leg.travelMinutes===null,defaultMinute:15})}</div>${routeLookupFields(prev&&itineraryRoutePlace(t,prev)?.query,next&&itineraryRoutePlace(t,next)?.query,'gap',valid?next:{},{origin:prev&&itineraryRoutePlace(t,prev)?.id,destination:next&&itineraryRoutePlace(t,next)?.id})}<div class="fgroup full"><label for="gap-memo">이동 메모 (선택)</label><textarea id="gap-memo" name="gapMemo" rows="2" maxlength="500">${E(valid?next.travelMemo||'':'')}</textarea></div><p class="hint full">다음 일정부터 자동 계산하고 고정 예약시간은 유지해요.</p>`;
+        fields=tabs+`<p class="hint full">${E(prev?.name||'')} → ${E(next?.name||'')} · 이동시간은 한 번만 입력해 주세요.</p><fieldset class="full v512-mode-field"><legend>이동수단</legend><div class="v512-mode-grid">${['walking','bus','flight','train','taxi','subway','driving','other'].map(mode=>`<label class="v512-mode-card"><input type="radio" name="gapMode" value="${mode}" ${mode===(valid&&next.travelMode||'walking')?'checked':''} required><span>${travelModeIcon(mode)}<span>${E(transportOptions.find(([v])=>v===mode)[1])}</span></span></label>`).join('')}</div></fieldset><div class="fgroup full gap-duration-field"><span class="clock-field-name">이동시간</span>${clockField('gapMinutes','이동시간',leg.travelMinutes??15,{duration:true,required:leg.travelMinutes===null,defaultMinute:15})}</div>${routeLookupFields(prev&&(itineraryRoutePlace(t,prev)?.name||prev.name),next&&(itineraryRoutePlace(t,next)?.name||next.name),'gap',valid?next:{},{origin:prev&&itineraryRoutePlace(t,prev)?.id,destination:next&&itineraryRoutePlace(t,next)?.id,oldOrigin:prev&&itineraryRoutePlace(t,prev)?.query,oldDestination:next&&itineraryRoutePlace(t,next)?.query})}<div class="fgroup full"><label for="gap-memo">이동 메모 (선택)</label><textarea id="gap-memo" name="gapMemo" rows="2" maxlength="500">${E(valid?next.travelMemo||'':'')}</textarea></div><p class="hint full">다음 일정부터 자동 계산하고 고정 예약시간은 유지해요.</p>`;
       }else fields=tabs+fields;
     }
 
@@ -7237,12 +7260,15 @@ if(e.target.dataset?.planTravelForm!==undefined){
   const form=e.target,row=form.closest('[data-plan-id]'),input=form.elements.namedItem('travelMinutes');
   if(!row) return;
   const clear=e.submitter?.name;
-  const raw=clear?'':input.value.trim(),minutes=raw===''?null:Number(raw);
+  let raw=clear?'':input.value.trim();const mode=form.elements.travelMode?.value||'',scheduled=scheduledTransferData(new FormData(form),mode);
+  if(!clear&&scheduledTransferMode(mode)&&!scheduled.hasTimes&&trip()?.itinerary.find(r=>r.id===row.dataset.planId)?.travelMode!==mode){toast('출발·도착시간을 입력해 주세요.','error');return;}
+  if(!clear&&scheduled.hasTimes){if(scheduled.minutes===null){toast('출발·도착시간과 날짜, 시차를 확인해 주세요.','error');return;}raw=String(scheduled.minutes);}
+  const minutes=raw===''?null:Number(raw);
   if(raw!==''&&(!/^[0-9]{1,4}$/.test(raw)||minutes>1440)){
     toast('이동 시간을 0~1,440분 사이로 입력해 주세요.','error');
     input.focus();return;
   }
-  setPlannerTravelMinutes(trip(),row.dataset.planDate,row.dataset.planId,minutes,clear==='clear-wait',form.elements.travelMode?.value||'',undefined,form.elements.routeOrigin?{routeOrigin:form.elements.routeOrigin.value.trim(),routeDestination:form.elements.routeDestination.value.trim()}:undefined);
+  setPlannerTravelMinutes(trip(),row.dataset.planDate,row.dataset.planId,minutes,clear==='clear-wait',form.elements.travelMode?.value||'',undefined,form.elements.routeOrigin?(clear==='clear'?{...scheduled.stations,routeDeparture:'',routeArrival:'',routeDayOffset:'',routeZoneDelta:0}:scheduled.stations):undefined);
   return;
 }
 if(e.target.dataset?.planTimeForm!==undefined){
@@ -7321,10 +7347,12 @@ if(modal.kind==='itinerary'&&modal.gapTravel){
   const t=trip(),draft=modal,values=new FormData(e.target),prev=t?.itinerary.find(r=>r.id===draft.after);
   const rows=prev?scheduleGroup(t,prev.date):[],next=rows[rows.findIndex(r=>r.id===draft.after)+1];
   if(cloudReadOnly||!prev||!next||next.id!==draft.gapNext||JSON.stringify(rows)!==draft.gapSignature){formError.textContent='일정이 변경됐어요. 닫고 다시 열어 주세요.';return;}
-  const raw=values.get('gapMinutes'),mode=values.get('gapMode'),memo=values.get('gapMemo')||'';
+  let raw=values.get('gapMinutes');const mode=values.get('gapMode'),memo=values.get('gapMemo')||'',scheduled=scheduledTransferData(values,mode);
+  if(scheduledTransferMode(mode)&&!scheduled.hasTimes&&next.travelMode!==mode){formError.textContent='출발·도착시간을 입력해 주세요.';return;}
+  if(scheduled.hasTimes){if(scheduled.minutes===null){formError.textContent='출발·도착시간과 날짜, 시차를 확인해 주세요.';return;}raw=String(scheduled.minutes);}
   if(raw===null||(raw!==''&&(!/^\d+$/.test(raw)||Number(raw)>1440))||!transportOptions.some(([v])=>v===mode)||String(memo).length>500){formError.textContent='이동시간과 이동수단을 확인해 주세요.';return;}
   const undo=capturePlannerUndo(t);modal=null;
-  if(!setPlannerTravelMinutes(t,prev.date,next.id,raw===''?null:Number(raw),false,mode,memo,{routeOrigin:['bus','subway','train','flight'].includes(mode)?String(values.get('routeOrigin')||'').trim().slice(0,300):'',routeDestination:['bus','subway','train','flight'].includes(mode)?String(values.get('routeDestination')||'').trim().slice(0,300):''})){modal=draft;render();return;}
+  if(!setPlannerTravelMinutes(t,prev.date,next.id,raw===''?null:Number(raw),false,mode,memo,scheduled.stations)){modal=draft;render();return;}
   toast(raw===''?'이동 구간을 지웠어요.':'이동시간을 저장했어요.','success',undo());return;
 }
 if(modal.kind==='travel-assistant'){
@@ -7634,18 +7662,26 @@ render();
 refreshAtMidnight();
 schedulePlannerClock();
 
-// A route estimate is displayed only; the user controls the saved itinerary duration.
+// A route estimate is applied to the draft only after explicit confirmation.
 document.addEventListener('click',async e=>{
   const button=e.target.closest?.('[data-route-lookup]');if(!button||cloudReadOnly||button.disabled)return;
   const box=button.closest('[data-route-kind]'),status=box.querySelector('[data-route-result]'),form=button.form;
   const origin=box.querySelector('[data-route-origin]').value.trim(),destination=box.querySelector('[data-route-destination]').value.trim();
   const selected=box.dataset.routeKind==='hotel'?'walking':form?.querySelector('[name="gapMode"]:checked')?.value;
-  const mode=({walking:'WALK',driving:'DRIVE',taxi:'DRIVE',bus:'TRANSIT',subway:'TRANSIT',train:'TRANSIT',transit:'TRANSIT'})[selected];
-  if(!origin||!destination||!mode){status.textContent='출발·도착 장소와 지원 이동수단을 확인해 주세요. 비행기·기타는 직접 입력해 주세요.';return;}
+  const mode=({walking:'WALKING',driving:'DRIVING',taxi:'DRIVING',bus:'TRANSIT',subway:'TRANSIT',transit:'TRANSIT'})[selected];
+  if(!origin||!destination||!mode){status.textContent='출발·도착 장소와 지원 이동수단을 확인해 주세요. 기차·비행기·기타는 직접 입력해 주세요.';return;}
   button.disabled=true;status.textContent='Google Maps 경로 조회 중…';
-  try{const endpoints=['origin','destination'].map((side,i)=>{const el=box.querySelector('[data-route-'+side+']');return mode!=='TRANSIT'&&el.value===el.defaultValue&&el.dataset.placeId?'place_id:'+el.dataset.placeId:i===0?origin:destination;});const result=await window.DanyeoPlaces.route(...endpoints,mode);if(!box.isConnected||cloudReadOnly)return;
+  try{const endpoints=['origin','destination'].map((side,i)=>{const el=box.querySelector('[data-route-'+side+']');return el.value===el.defaultValue&&el.dataset.placeId?'place_id:'+el.dataset.placeId:i===0?origin:destination;});const result=await window.DanyeoPlaces.route(...endpoints,mode,...(mode==='TRANSIT'?[({bus:'BUS',subway:'SUBWAY'})[selected]]:[]));if(!box.isConnected||cloudReadOnly)return;
     if(origin!==box.querySelector('[data-route-origin]').value.trim()||destination!==box.querySelector('[data-route-destination]').value.trim()||(box.dataset.routeKind!=='hotel'&&selected!==form?.querySelector('[name="gapMode"]:checked')?.value)){status.textContent='조건이 변경됐어요. 다시 조회해 주세요.';return;}
-    status.textContent=`Google Maps · ${result.meters.toLocaleString('ko-KR')}m / 약 ${result.minutes}분 · 실제 여행 날짜와 교통 상황에 따라 달라요. 계획 시간은 직접 입력해 주세요.`;
-  }catch(err){if(box.isConnected)status.textContent=err.message==='key'?'Google 지도 공통 키와 관리자 로그인을 확인해 주세요.':err.message==='limit'?'오늘 기기 조회 한도에 도달했어요.':'경로 조회 실패 · '+(err.code||err.status||err.name||'오류')+' · 정확한 지점명과 도시, Routes API 활성화 및 키 제한을 확인해 주세요.';}
+    status.textContent=`Google Maps · ${result.meters.toLocaleString('ko-KR')}m / 약 ${result.minutes}분 · 실제 여행 날짜와 교통 상황에 따라 달라요.`+(mode==='WALKING'?' 도보 경로는 보도·보행로 정보가 누락될 수 있어요.':mode==='TRANSIT'?' 대중교통 조회에는 다른 교통수단과 환승이 포함될 수 있어요.':'');
+    if(box.dataset.routeKind==='gap'&&result.minutes<=1440){
+      const action=document.createElement('span');action.className='route-apply-actions';
+      const prompt=document.createElement('span');prompt.textContent=`조회한 ${result.minutes}분을 이동시간에 적용할까요?`;action.append(prompt);
+      const yes=document.createElement('button');yes.type='button';yes.className='btn soft';yes.textContent='네, 적용';
+      const no=document.createElement('button');no.type='button';no.className='btn ghost';no.textContent='아니요';action.append(yes,no);status.append(action);
+      yes.onclick=()=>{if(!box.isConnected||cloudReadOnly||origin!==box.querySelector('[data-route-origin]').value.trim()||destination!==box.querySelector('[data-route-destination]').value.trim()||selected!==form?.querySelector('[name="gapMode"]:checked')?.value){status.textContent='조건이 변경됐어요. 다시 조회해 주세요.';return;}const clock=form.querySelector('[name="gapMinutes"]')?.closest('[data-clock-picker]');if(!clock)return;setClockField(clock,result.minutes);action.textContent=`이동시간 ${result.minutes}분을 적용했어요. 저장하면 일정에 반영돼요.`;};
+      no.onclick=()=>{action.textContent='기존 이동시간을 유지해요.';};
+    }
+  }catch(err){if(box.isConnected)status.textContent=err.message==='key'?'Google 지도 공통 키와 관리자 로그인을 확인해 주세요.':err.message==='limit'?'오늘 기기 조회 한도에 도달했어요.':'경로 조회 실패 · '+(err.code||err.status||err.name||'오류')+' · '+(err.name==='InvalidValueError'?'요청 형식 또는 장소 정보 오류예요. 출발·도착을 정확한 주소로 다시 조회해 주세요.':err.message==='route-empty'?'조회 가능한 경로가 없어요.':'출발·도착 위치와 Routes API 권한을 확인해 주세요.');}
   finally{button.disabled=false;}
 });
