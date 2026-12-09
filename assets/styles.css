@@ -2704,3 +2704,30 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
 .scheduled-transfer-times .form-optional-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.scheduled-transfer-times .form-optional{margin-top:8px}
 
 #data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) .gap-duration-field,.planner-transfer form:has(select[name="travelMode"] option:is([value="train"],[value="flight"]):checked) .inline-duration-field{display:none}
+
+/* V5.7: compact timeline and progressive insertion controls. */
+.v57-korean {display:block;font-size:12px;font-weight:450;color:var(--muted);line-height:1.45;margin-top:2px;overflow-wrap:anywhere;}
+.live-hero .v57-korean {color:inherit;opacity:.85}
+.planner .planner-card {padding:12px 14px;gap:4px;min-height:0;box-shadow:none}
+.planner .v57-card-tools {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin-top:4px}
+.planner .v57-card-tools .planner-duration-form {margin:0;gap:0}
+.planner .v57-card-links {display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+.planner .v57-card-links .btn {border:0;background:transparent;box-shadow:none;padding:4px 2px;color:var(--blue);min-height:36px;font-size:12px;}
+.planner .v57-card-tools .clock-field,.planner .v51-leg .clock-field {min-width:0;width:auto}
+.planner .v57-card-tools .clock-field>summary,.planner .v51-leg .clock-field>summary {background:transparent;border:0;border-radius:5px;min-height:36px;padding:5px 4px;gap:6px;}
+.planner .v57-card-tools .clock-field:not([open])>summary:hover,.planner .v51-leg .clock-field:not([open])>summary:hover {background:var(--blue2)}
+.planner .v57-card-tools .planner-duration-form::before {content:'체류';font-size:12px;color:var(--muted);margin-right:5px;}
+.planner .planner-gap-add.v51-gap {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;padding:0 8px;min-height:30px;}
+.planner .planner-gap-add.v51-gap:has(>button:only-child) {grid-template-columns:1fr;justify-items:center;}
+.planner .planner-gap-add.v51-gap .v51-leg {background:transparent;border:0;border-radius:0;min-width:0;padding:0 4px;gap:6px;}
+.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary] {grid-column:1/-1;justify-self:center;margin:0;width:auto;min-width:64px;min-height:28px;font-size:14px;border:0;background:transparent;border-radius:6px;padding:2px 8px;color:var(--blue);box-shadow:none;}
+.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary] span {font-size:12px;font-weight:600;}
+.planner .v51-leg .btn {background:transparent;box-shadow:none;padding:2px 8px;min-height:32px;}
+.planner .v57-hide-insert .planner-gap-add>[data-act=insert-itinerary] {display:none!important;}
+.planner .v57-hide-insert .planner-gap-add:has(>button:only-child) {display:none;}
+.planner .v57-place-link-state {display:block;font-size:11px;color:var(--muted);margin-top:2px;}
+.planner .v57-place-link-state.is-linked {color:#15803d;}
+.route-candidate {display:block;white-space:normal;text-align:left;margin:6px 0;width:100%;}
+@media(hover:hover) and (pointer:fine){.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]{opacity:0;}.planner .planner-item:hover .planner-gap-add>[data-act=insert-itinerary],.planner .planner-item:focus-within .planner-gap-add>[data-act=insert-itinerary],.planner .planner-gap-add:hover>[data-act=insert-itinerary]{opacity:1;}}
+@media(max-width:760px){.planner .planner-card{padding:10px;}.planner .v57-card-tools .clock-field>summary,.planner .v51-leg .clock-field>summary,.planner .v57-card-links .btn,.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]{min-height:44px;}.planner .planner-gap-add.v51-gap{padding:0 2px;}.planner .v57-card-links{gap:10px;}}
+@media print {.planner .v57-card-tools,.planner .v57-insert-toggle{display:none!important;}}

@@ -11,7 +11,7 @@
   };
   let sharedDate='all';
   function tableMarkup(data,days=data.days,nav=''){
-    return `<header class="export-title">${logoMarkup}<h1>${esc(data.title)}</h1><p>${esc(app.dateRange(data.start,data.end,data.dateStyle||'short'))}</p></header>${nav}<div class="trip-timetable shared-table" tabindex="0" aria-label="전체일정">${days.map(day=>`<section><h3>${esc(dateLabel(day.date,data))}</h3><table><thead><tr><th>시간</th><th>장소</th><th>메모</th></tr></thead><tbody>${day.rows.map(row=>`<tr${row.movement?' class="v51-table-leg"':''}><td>${esc(row.time)}</td><td>${mapHref(row.map)?`<a href="${esc(mapHref(row.map))}" target="_blank" rel="noopener noreferrer">${esc(row.name)}</a>`:esc(row.name)}${row.fixed?'<small class="timetable-fixed">고정</small>':''}</td><td>${esc(row.memo||'—')}</td></tr>`).join('')||'<tr><td colspan="3">일정 없음</td></tr>'}</tbody></table></section>`).join('')}</div>`;
+    return `<header class="export-title">${logoMarkup}<h1>${esc(data.title)}</h1><p>${esc(app.dateRange(data.start,data.end,data.dateStyle||'short'))}</p></header>${nav}<div class="trip-timetable shared-table" tabindex="0" aria-label="전체일정">${days.map(day=>`<section><h3>${esc(dateLabel(day.date,data))}</h3><table><thead><tr><th>시간</th><th>장소</th><th>메모</th></tr></thead><tbody>${day.rows.map(row=>`<tr${row.movement?' class="v51-table-leg"':''}><td>${esc(row.time)}</td><td>${mapHref(row.map)?`<a href="${esc(mapHref(row.map))}" target="_blank" rel="noopener noreferrer">${esc(row.name)}</a>`:esc(row.name)}${row.koreanName&&row.koreanName!==row.name?`<small class="v57-korean">${esc(row.koreanName)}</small>`:''}${row.fixed?'<small class="timetable-fixed">고정</small>':''}</td><td>${esc(row.memo||'—')}</td></tr>`).join('')||'<tr><td colspan="3">일정 없음</td></tr>'}</tbody></table></section>`).join('')}</div>`;
   }
   function scheduleMarkup(data) {
     if(data.table) return tableMarkup(data);
@@ -19,7 +19,7 @@
       <h1>${esc(data.title)}</h1><p>${esc(app.dateRange(data.days.length===1?data.days[0].date:data.start,data.days.length===1?data.days[0].date:data.end,data.dateStyle||'short'))}</p></header>
       ${data.days.map(day=>`<section class="export-day"><h2>${esc(dateLabel(day.date,data))}</h2>
         ${day.rows.length?`<ol>${day.rows.map(row=>`<li><time>${esc(row.time)}</time>
-          <div><strong>${data.journey&&Number.isInteger(row.visit)?`<span class="journey-visit-index">방문 ${row.visit}</span> `:''}${esc(row.name)}</strong>${row.place?`<p>${esc(row.place)}</p>`:''}
+          <div><strong>${data.journey&&Number.isInteger(row.visit)?`<span class="journey-visit-index">방문 ${row.visit}</span> `:''}${esc(row.name)}</strong>${row.koreanName&&row.koreanName!==row.name?`<small class="v57-korean">${esc(row.koreanName)}</small>`:''}${row.place?`<p>${esc(row.place)}</p>`:''}
           ${data.journey&&row.visited===true?'<p class="journey-visited">✓ 방문 완료</p>':data.journey&&row.skipped===true?'<p class="journey-skipped">건너뜀</p>':''}
           ${mapHref(row.map)?`<a href="${esc(mapHref(row.map))}" target="_blank" rel="noopener noreferrer">${data.journey?'길찾기':'지도 열기'}</a>`:''}
           ${row.cost?`<p>${esc(row.cost)}</p>`:''}${row.memo?`<p class="export-memo">${esc(row.memo)}</p>`:''}</div></li>`).join('')}</ol>`
