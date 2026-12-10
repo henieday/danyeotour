@@ -25,8 +25,16 @@ window.DanyeoPlaces = (() => {
   }
   function settings(){
     let count='사용량 확인 불가';try{const u=usage();count='오늘 '+u.dayCount+'/'+limit()+'회 · 이번 달 '+u.monthCount+'회';}catch{}
-    if(commonKey())return '<section class="panel v556-places"><h2 class="heading">Google 지도 공통 연결</h2><p class="hint">공통 키 등록됨 · 실제 연결은 장소나 경로를 조회할 때 확인돼요. 기기마다 입력할 필요 없어요.</p><p class="hint">'+count+' · Google Cloud 과금 한도는 별도예요.</p><p class="hint">단축 링크 서버: '+(resolver()?'등록됨':'미등록 · 장소명 검색으로 대체')+'</p><details><summary>단축 링크 자동 해석 (선택)</summary><label>직접 배포한 해석 서버 URL<input type="url" data-resolver-url value="'+E(resolver())+'" placeholder="https://…"></label><button type="button" class="btn ghost" data-resolver-save>저장</button><p class="hint" data-key-status role="status">서버가 미등록이면 긴 지도 링크 또는 장소 검색으로 연결해 주세요.</p></details></section>';
-    return '<section class="panel v556-places"><h2 class="heading">장소 자동 조회</h2><p class="hint">구글 지도 장소 정보를 자동으로 가져올 때만 필요해요. 키는 현재 브라우저에 저장되며 여행 데이터와 공유되지 않아요.</p><label>웹사이트 제한 API 키 <input data-places-key type="password" autocomplete="off" placeholder="'+(key()?'등록됨':'API 키 입력')+'"></label> <button class="btn" type="button" data-key-save>키 저장</button> <button class="btn ghost v556-danger" type="button" data-key-remove>키 삭제</button><p class="hint" role="status" data-key-status>'+count+' · 검색과 상세 조회를 각각 계산해요. Google 계정 전체의 과금 한도는 별도예요.</p><details><summary>단축 링크 자동 해석 (선택)</summary><label>직접 배포한 링크 해석 서버 URL<input type="url" data-resolver-url value="'+E(resolver())+'" placeholder="https://…"></label><button class="btn" type="button" data-resolver-save>저장</button><p class="hint">미등록 시 단축 링크는 지도에서 열거나 장소명으로 검색해 주세요. 단축 링크 주소만 설정한 서버로 전송하며 API 키나 여행 데이터는 전송하지 않아요.</p></details><p class="hint"><a href="https://www.google.com/intl/ko/policies/terms/" target="_blank" rel="noopener">Google 이용약관</a> · <a href="https://www.google.com/intl/ko/policies/privacy/" target="_blank" rel="noopener">Google 개인정보처리방침</a></p></section>';
+    if(commonKey())return '<section class="panel v556-places"><h2 class="heading">Google 지도 공통 연결</h2><p class="hint">공통 키 등록됨 · 기기마다 입력할 필요 없어요.</p><button type="button" class="btn soft" data-maps-test>장소·경로 연결 테스트</button><p class="hint" data-key-status role="status">'+count+' · 테스트는 장소 1회와 경로 1회를 사용해요.</p><p class="hint">단축 링크 서버: '+(resolver()?'등록됨':'미등록 · 장소명 검색으로 대체')+'</p><details><summary>단축 링크 자동 해석 (선택)</summary><label>직접 배포한 해석 서버 URL<input type="url" data-resolver-url value="'+E(resolver())+'" placeholder="https://…"></label><button type="button" class="btn ghost" data-resolver-save>저장</button><p class="hint">서버가 미등록이면 긴 지도 링크 또는 장소 검색으로 연결해 주세요.</p></details></section>';
+    return '<section class="panel v556-places"><h2 class="heading">장소 자동 조회</h2><p class="hint">구글 지도 장소 정보를 자동으로 가져올 때만 필요해요. 키는 현재 브라우저에 저장되며 여행 데이터와 공유되지 않아요.</p><label>웹사이트 제한 API 키 <input data-places-key type="password" autocomplete="off" placeholder="'+(key()?'등록됨':'API 키 입력')+'"></label> <button class="btn" type="button" data-key-save>키 저장</button> <button class="btn ghost v556-danger" type="button" data-key-remove>키 삭제</button> <button type="button" class="btn soft" data-maps-test>장소·경로 연결 테스트</button><p class="hint" role="status" data-key-status>'+count+' · 테스트는 장소 1회와 경로 1회를 사용해요.</p><details><summary>단축 링크 자동 해석 (선택)</summary><label>직접 배포한 링크 해석 서버 URL<input type="url" data-resolver-url value="'+E(resolver())+'" placeholder="https://…"></label><button class="btn" type="button" data-resolver-save>저장</button><p class="hint">미등록 시 단축 링크는 지도에서 열거나 장소명으로 검색해 주세요. 단축 링크 주소만 설정한 서버로 전송하며 API 키나 여행 데이터는 전송하지 않아요.</p></details><p class="hint"><a href="https://www.google.com/intl/ko/policies/terms/" target="_blank" rel="noopener">Google 이용약관</a> · <a href="https://www.google.com/intl/ko/policies/privacy/" target="_blank" rel="noopener">Google 개인정보처리방침</a></p></section>';
+  }
+  function googleError(error,fallback='google'){
+    const message=String(error?.message||error?.status||error?.code||fallback).replace(/AIza[\w-]+/g,'[키 숨김]');
+    if(/ApiNotActivatedMapError|REQUEST_DENIED|not authorized|not enabled|permission/i.test(message))return Object.assign(Error('api-disabled'),{cause:error,detail:message});
+    if(/RefererNotAllowedMapError|referer|referrer/i.test(message))return Object.assign(Error('referrer'),{cause:error,detail:message});
+    if(/InvalidKeyMapError|ExpiredKeyMapError|invalid.*key/i.test(message))return Object.assign(Error('invalid-key'),{cause:error,detail:message});
+    if(/BillingNotEnabledMapError|billing/i.test(message))return Object.assign(Error('billing'),{cause:error,detail:message});
+    return Object.assign(Error(fallback),{cause:error,detail:message});
   }
   function sdk(){
     if(loadedKey&&loadedKey!==key())throw Error('reload');
@@ -37,8 +45,8 @@ window.DanyeoPlaces = (() => {
       const timer=setTimeout(fail,15000);
       function fail(){clearTimeout(timer);script.remove();loading=null;reject(Error('sdk'));}
       window.danyeoMapsReady=()=>{clearTimeout(timer);resolve(google.maps.importLibrary('places'));};
-      script.onerror=fail;script.async=true;
-      script.src='https://maps.googleapis.com/maps/api/js?'+new URLSearchParams({key:key(),loading:'async',callback:'danyeoMapsReady',language:'ko',v:'weekly'});
+      script.onerror=fail;script.async=true;script.referrerPolicy='origin';
+      script.src='https://maps.googleapis.com/maps/api/js?'+new URLSearchParams({key:key(),loading:'async',callback:'danyeoMapsReady',language:'ko',region:'KR',v:'weekly',auth_referrer_policy:'origin'});
       document.head.append(script);
     });
     return loading;
@@ -105,8 +113,6 @@ window.DanyeoPlaces = (() => {
   function clearGenerated(form){const record=generated.get(form);if(!record)return;for(const [name,item] of record){const c=form.elements.namedItem(name);if(c&&c.value===item.value&&c.dataset?.placeTouched!=='1'&&!(name==='category'&&form.dataset.categoryTouched))c.value=item.before;}generated.delete(form);}
   function savedLabel(raw,id){const supplied=smartMapInfo(raw||'').name;return supplied&&!/^place_id:/i.test(supplied)?supplied:'지도 장소 · '+id.slice(-8);}
   function prepareSave(form,obj){
-    const record=generated.get(form)||new Map();
-    for(const [name,item] of record){const c=form.elements.namedItem(name);if(name!=='category'&&obj[name]===item.value&&c?.dataset?.placeTouched!=='1'&&!(name==='category'&&form.dataset.categoryTouched))obj[name]=item.before;}
     if(!String(obj.name||'').trim()&&obj.googlePlaceId){const resolved=linkLabels.get(form);obj.name=savedLabel(resolved?.raw===obj.mapLink?resolved.expanded:obj.mapLink,obj.googlePlaceId);}
     return obj;
   }
@@ -123,14 +129,15 @@ window.DanyeoPlaces = (() => {
     let id=mode==='saved'?saved.value:'';
     function idFrom(info){if(!info.mapLink)return '';const u=new URL(info.mapLink);return u.searchParams.get('query_place_id')||u.searchParams.get('place_id')||u.searchParams.get('q')?.match(/^place_id:([\w-]+)$/)?.[1]||u.href.match(/!1s(ChI[\w-]+)/)?.[1]||'';}
     if(mode==='link'){id=idFrom(info);saved.value=raw===link.defaultValue?saved.defaultValue:'';if(!id&&saved.value)id=saved.value;}
-    let query=manualQuery||info.name||'';if(/^place_id:/i.test(query))query='';
+    const typedSearch=!info.mapLink&&raw&&!/^https?:\/\//i.test(raw);
+    let query=manualQuery||info.name||(typedSearch?raw:'');if(/^place_id:/i.test(query))query='';
     const isShort=shortLink(raw)&&!manualQuery&&!id;
-    function fallback(){panel.replaceChildren();line(panel,'단축 링크를 직접 해석할 수 없어요. 지도에서 열어 긴 주소를 복사하거나 아래에 정확한 지점명과 도시를 입력해 주세요.');const label=document.createElement('label');label.textContent='장소명 · 도시';const search=document.createElement('input');search.type='search';search.placeholder='예: 야키니쿠 토라지 텐진 후쿠오카';label.append(search);panel.append(label);button(panel,'장소 검색',()=>{if(search.value.trim())schedule(input,'search',true,search.value.trim());});}
+    function fallback(){panel.replaceChildren();line(panel,'Google 단축 링크에는 장소 정보가 없어 바로 읽을 수 없어요. 장소명과 도시를 입력하면 이 화면에서 자동 연결할 수 있어요.');const actions=document.createElement('div');actions.className='places-short-actions';const open=document.createElement('a');open.className='btn ghost';open.href=raw;open.target='_blank';open.rel='noopener noreferrer';open.textContent='Google 지도에서 장소 확인 ↗';actions.append(open);panel.append(actions);const label=document.createElement('label');label.textContent='장소명 · 도시';const search=document.createElement('input');search.type='search';search.placeholder='예: 야키니쿠 토라지 텐진 후쿠오카';label.append(search);panel.append(label);button(panel,'이 이름으로 자동입력',()=>{if(search.value.trim())schedule(input,'search',true,search.value.trim());});line(panel,'단축 링크까지 자동 처리하려면 설정의 링크 해석 서버 주소가 필요해요.');}
     if(!raw&&!manualQuery&&mode!=='saved')return;
-    if(!info.mapLink&&!manualQuery&&mode!=='saved'){if(raw)line(panel,'유효한 Google 지도 링크를 입력해 주세요.');return;}
+    if(!info.mapLink&&!manualQuery&&!typedSearch&&mode!=='saved'){if(raw)line(panel,'Google 지도 링크 형식을 확인하거나 장소명과 도시를 입력해 주세요.');return;}
     if(!id&&!query&&!isShort){fallback();return;}
     if(!key()){line(panel,'실제 장소 조회는 설정에서 Google Places 키를 등록한 뒤 사용할 수 있어요.');return;}
-    const error=e=>{if(active()){job.stamp=null;if(e.message==='short'){fallback();return;}panel.textContent=e.message==='reload'?'변경한 키를 적용하려면 새로고침해 주세요.':e.message==='limit'?'오늘 이 브라우저의 조회 한도 '+limit()+'회에 도달했어요.':'장소를 조회하지 못했어요. 네트워크, 키의 허용 주소 및 Places API (New) 설정을 확인한 뒤 다시 조회해 주세요.';}};
+    const error=e=>{if(active()){job.stamp=null;if(e.message==='short'){fallback();return;}panel.textContent=e.message==='reload'?'변경한 키를 적용하려면 새로고침해 주세요.':e.message==='limit'?'오늘 이 브라우저의 조회 한도 '+limit()+'회에 도달했어요.':e.message==='api-disabled'?'Google Cloud에서 Places API (New)를 사용 설정해 주세요.':e.message==='referrer'?'현재 사이트 주소가 API 키의 웹사이트 제한에 등록되어 있지 않아요.':e.message==='billing'?'Google Cloud 결제 계정 연결을 확인해 주세요.':'장소를 조회하지 못했어요. API 키와 연결 상태를 확인한 뒤 다시 조회해 주세요.';}};
     async function details(Place,placeId){
       if(!active())return;panel.textContent='상세 정보를 조회하고 있어요…';
       await reserve();if(!active())return;
@@ -150,9 +157,10 @@ window.DanyeoPlaces = (() => {
       }
       const address=form.elements.namedItem('localAddress');const details=address?.closest?.('details');if(details)details.open=true;
       saved.value=placeId;
+      if(typedSearch&&!manualQuery){link.value='';line(panel,'장소명 검색으로 연결했어요. Google 장소 ID는 함께 저장됩니다.');}
       if(p.regularOpeningHours?.weekdayDescriptions)sessionHours.set(placeId,{time:Date.now(),days:p.regularOpeningHours.weekdayDescriptions});
-      if(generated.get(form)?.has('name')){const saveName=savedLabel(linkLabels.get(form)?.expanded||raw,placeId);line(panel,'자동 입력된 Google 이름을 그대로 영구 저장하지 않아요. 현재 저장용 이름: '+saveName+' · 이름 칸을 직접 수정하면 그 이름을 저장해요.');}
-      line(panel,'Google 상세정보는 연결 ID로 다시 조회합니다. 일정 상세에서도 주소·영업시간·전화번호를 확인할 수 있어요.');
+      if(generated.get(form)?.has('name'))line(panel,'자동 입력된 이름과 주소가 입력칸에 적용됐어요. 저장 전에 한 번 확인해 주세요.');
+      line(panel,'연결 ID도 함께 저장되어 일정 상세에서 최신 영업시간과 전화번호를 다시 확인할 수 있어요.');
       if(form.elements.namedItem('koreanName')){
         const lang={JP:'ja',KR:'ko',US:'en',GB:'en',FR:'fr',DE:'de',IT:'it',TH:'th',TW:'zh-TW',CN:'zh-CN',ES:'es',VN:'vi'}[country];
         const loadName=async(language,field,label)=>{try{await reserve();if(!active())return;const localized=new Place({id:placeId,requestedLanguage:language});await localized.fetchFields({fields:['displayName','displayNameLanguageCode','attributions']});if(!active())return;const value=localized.displayName;if(!value){line(panel,'해당 언어의 이름 정보가 없어요.');return;}line(panel,label+': '+value);credit(panel,localized);if(field==='koreanName'){if(localized.displayNameLanguageCode?.split('-')[0]==='ko'||/[가-힣]/.test(value))writeField(form,field,value);else line(panel,'한국어 이름이 제공되지 않아 한글 별칭을 직접 입력할 수 있어요.');}else {writeField(form,'name',value,true);writeField(form,'place',value,true);writeField(form,'localName',value,true);}}catch{if(active())line(panel,'이름을 조회하지 못했어요. 직접 입력해 주세요.');}};
@@ -164,19 +172,19 @@ window.DanyeoPlaces = (() => {
         if(!active())return;
         if(needsLocal)button(panel,'현지어 이름 다시 조회',()=>loadName(lang,'name','현지어 이름'));
         button(panel,'한글 이름 다시 조회',()=>loadName('ko','koreanName','한글 이름 추천'));
-        line(panel,'한글 별칭은 직접 입력한 값만 장기 저장해요. Google 추천명은 참고용입니다.');
+        line(panel,'한글 별칭도 입력칸에 적용되며 저장 전에 직접 수정할 수 있어요.');
       }
     }
     job.timer=setTimeout(async()=>{try{
       if(!active())return;
       if(isShort){if(!resolver()){fallback();return;}panel.textContent='단축 링크를 해석하고 있어요…';const expanded=await expandShort(raw);if(!active())return;info=smartMapInfo(expanded);linkLabels.set(link.form,{raw,expanded});id=idFrom(info);query=info.name||'';if(!id&&!query){fallback();return;}}
       panel.textContent='Google Maps에서 조회하고 있어요…';
-      const {Place}=await sdk();if(!active())return;
+      let Place;try{({Place}=await sdk());}catch(e){throw googleError(e,'sdk');}if(!active())return;
       if(id){await details(Place,id);return;}
       await reserve();if(!active())return;
       const request={textQuery:query,fields:['id','displayName','formattedAddress','attributions'],maxResultCount:5};
       if(info.latitude!=null)request.locationBias={center:{lat:info.latitude,lng:info.longitude},radius:500};
-      const {places}=await Place.searchByText(request);if(!active())return;
+      let places;try{({places}=await Place.searchByText(request));}catch(e){throw googleError(e,'places');}if(!active())return;
       panel.replaceChildren();
       if(places.length===1){await details(Place,places[0].id);return;}
       line(panel,places.length?'검색 후보가 여러 곳이에요. 주소를 확인하고 지점을 선택해 주세요.':'검색 결과가 없어요. 지점명이나 도시를 포함한 긴 링크를 붙여넣어 주세요.');
@@ -194,11 +202,12 @@ window.DanyeoPlaces = (() => {
     if(e.target.matches('[data-map-autofill]'))schedule(e.target,'link');
     else if(e.target.form?.querySelector('[data-map-autofill]')){e.target.dataset.placeTouched='1';if(e.target.name==='category')e.target.form.dataset.categoryTouched='1';}
   });
-  document.addEventListener('click',e=>{
+  document.addEventListener('click',async e=>{
     if(cloudReadOnly)return;
     if(e.target.matches('[data-place-view]')){viewDetails(e.target);return;}
     if(e.target.matches('[data-place-retry],[data-place-refresh]')){const link=e.target.closest('.v51-map-field').querySelector('[data-map-autofill]');schedule(link,e.target.hasAttribute('data-place-refresh')?'saved':'link',true);return;}
     if(e.target.matches('[data-resolver-save]')){const panel=e.target.closest('.panel'),value=panel.querySelector('[data-resolver-url]').value.trim(),status=panel.querySelector('[data-key-status]');try{if(value&&new URL(value).protocol!=='https:')throw Error();if(value)localStorage.setItem(resolverSlot,value);else localStorage.removeItem(resolverSlot);status.textContent='단축 링크 해석 설정을 저장했어요.';}catch{status.textContent='HTTPS 서버 주소를 확인해 주세요.';}return;}
+    if(e.target.matches('[data-maps-test]')){const panel=e.target.closest('.panel'),status=panel.querySelector('[data-key-status]'),button=e.target;if(button.disabled)return;button.disabled=true;status.textContent='Google 장소와 경로 연결을 확인하고 있어요…';try{const candidates=await routeCandidates('Tokyo Station Japan');if(!candidates.length)throw Error('places');const result=await route('Tokyo Station Japan','Ginza Station Japan','WALKING');status.textContent='연결 정상 · 장소 검색과 경로 조회가 모두 작동해요. 테스트 경로 '+(result.meters/1000).toLocaleString('ko-KR',{maximumFractionDigits:1})+'km · 약 '+result.minutes+'분';}catch(error){status.textContent=error.message==='api-disabled'?'연결 실패 · Maps JavaScript API, Places API (New), Routes API를 사용 설정해 주세요.':error.message==='referrer'?'연결 실패 · 현재 사이트 주소를 API 키의 웹사이트 제한에 추가해 주세요.':error.message==='billing'?'연결 실패 · Google Cloud 결제 계정을 확인해 주세요.':error.message==='invalid-key'?'연결 실패 · API 키가 올바른지 확인해 주세요.':error.message==='limit'?'오늘 기기 조회 한도에 도달했어요.':'연결 실패 · '+String(error.detail||error.message||'Google API 설정을 확인해 주세요.').slice(0,180);}finally{button.disabled=false;}return;}
     if(e.target.matches('[data-key-save],[data-key-remove]')){
       const panel=e.target.closest('.panel'),input=panel.querySelector('[data-places-key]'),status=panel.querySelector('[data-key-status]');
       try{if(e.target.hasAttribute('data-key-remove'))localStorage.removeItem(keySlot);
@@ -213,12 +222,14 @@ window.DanyeoPlaces = (() => {
     let info=smartMapInfo(rawLink),link=info.mapLink||'';
     if(shortLink(link)&&resolver()){try{link=await expandShort(link);info=smartMapInfo(link);}catch{/* use precise query fallback */}}
     let id='';try{const u=new URL(link);id=u.searchParams.get('query_place_id')||u.searchParams.get('place_id')||u.searchParams.get('q')?.match(/^place_id:([\w-]+)$/)?.[1]||u.href.match(/!1s(ChI[\w-]+)/)?.[1]||'';}catch{}
-    const {Place}=await sdk();if(cloudReadOnly)throw Error('key');await reserve();
-    if(id){const p=new Place({id});await p.fetchFields({fields:['displayName','formattedAddress','attributions']});return [{id,name:p.displayName,address:p.formattedAddress}];}
+    let Place;try{({Place}=await sdk());}catch(error){throw googleError(error,'sdk');}if(cloudReadOnly)throw Error('key');await reserve();
+    if(id){const p=new Place({id});try{await p.fetchFields({fields:['displayName','formattedAddress','attributions']});}catch(error){throw googleError(error,'places');}return [{id,name:p.displayName,address:p.formattedAddress,exact:true}];}
     const textQuery=String(query||info.name||'').trim();if(!textQuery)return [];
     const request={textQuery,fields:['id','displayName','formattedAddress','attributions'],maxResultCount:5};
     if(Number.isFinite(info.latitude)&&Number.isFinite(info.longitude))request.locationBias={center:{lat:info.latitude,lng:info.longitude},radius:1000};
-    const {places}=await Place.searchByText(request);return (places||[]).filter(p=>p.id).map(p=>({id:p.id,name:p.displayName,address:p.formattedAddress}));
+    let places;try{({places}=await Place.searchByText(request));}catch(error){throw googleError(error,'places');}const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    const needle=normalize(textQuery),rank=p=>{const name=normalize(p.displayName);return name===needle?0:name.includes(needle)?1:2;};
+    return (places||[]).filter(p=>p.id).sort((a,b)=>rank(a)-rank(b)).map((p,index)=>({id:p.id,name:p.displayName,address:p.formattedAddress,exact:index===0&&rank(p)===0}));
   }
   async function routePointInfo(id){
     if(cloudReadOnly||!key())throw Error('key');
@@ -226,16 +237,33 @@ window.DanyeoPlaces = (() => {
     const p=new Place({id});await p.fetchFields({fields:['displayName','formattedAddress','attributions']});
     return {id,name:p.displayName,address:p.formattedAddress,attributions:p.attributions||[]};
   }
+  async function legacyRoute(origin,destination,mode,transitMode){
+    const DirectionsService=google.maps.DirectionsService;if(!DirectionsService)throw Error('legacy-unavailable');
+    const request={origin:origin.startsWith('place_id:')?{placeId:origin.slice(9)}:origin,destination:destination.startsWith('place_id:')?{placeId:destination.slice(9)}:destination,travelMode:google.maps.TravelMode?.[mode]||mode};
+    if(mode==='TRANSIT'&&transitMode&&google.maps.TransitMode?.[transitMode])request.transitOptions={modes:[google.maps.TransitMode[transitMode]]};
+    const response=await new DirectionsService().route(request),legs=response?.routes?.[0]?.legs||[];
+    const meters=legs.reduce((sum,leg)=>sum+(leg.distance?.value||0),0),seconds=legs.reduce((sum,leg)=>sum+(leg.duration?.value||0),0);
+    if(!legs.length||!Number.isFinite(meters)||!Number.isFinite(seconds)||meters<0||seconds<0)throw Error('route-empty');
+    return {meters,minutes:Math.ceil(seconds/60),provider:'legacy'};
+  }
   async function route(origin,destination,mode,transitMode){
     if(cloudReadOnly||!key())throw Error('key');
     if(!origin||!destination||!['WALKING','DRIVING','TRANSIT'].includes(mode))throw Error('route-input');
-    const {Place}=await sdk();if(cloudReadOnly)throw Error('key');
+    let Place;try{({Place}=await sdk());}catch(error){throw googleError(error,'sdk');}if(cloudReadOnly)throw Error('key');
     const endpoint=value=>value.startsWith('place_id:')?new Place({id:value.slice(9)}):value;
-    const {Route}=await google.maps.importLibrary('routes');
     await reserve();if(cloudReadOnly)throw Error('key');
-    const {routes}=await Route.computeRoutes({origin:endpoint(origin),destination:endpoint(destination),travelMode:mode,...(mode==='DRIVING'?{routingPreference:'TRAFFIC_UNAWARE'}:{}),fields:['distanceMeters','durationMillis'],...(mode==='TRANSIT'&&['BUS','SUBWAY','TRAIN'].includes(transitMode)?{transitPreference:{allowedTransitModes:[transitMode]}}:{})});
-    const r=routes?.[0];if(!r||!Number.isFinite(r.distanceMeters)||!Number.isFinite(r.durationMillis)||r.distanceMeters<0||r.durationMillis<0)throw Error('route-empty');
-    return {meters:r.distanceMeters,minutes:Math.ceil(r.durationMillis/60000)};
+    let modernError;
+    try{
+      const {Route}=await google.maps.importLibrary('routes');
+      if(!Route?.computeRoutes)throw Error('modern-unavailable');
+      const {routes}=await Route.computeRoutes({origin:endpoint(origin),destination:endpoint(destination),travelMode:mode,...(mode==='DRIVING'?{routingPreference:'TRAFFIC_UNAWARE'}:{}),fields:['distanceMeters','durationMillis'],...(mode==='TRANSIT'&&['BUS','SUBWAY','TRAIN'].includes(transitMode)?{transitPreference:{allowedTransitModes:[transitMode]}}:{})});
+      const r=routes?.[0];if(!r||!Number.isFinite(r.distanceMeters)||!Number.isFinite(r.durationMillis)||r.distanceMeters<0||r.durationMillis<0)throw Error('route-empty');
+      return {meters:r.distanceMeters,minutes:Math.ceil(r.durationMillis/60000),provider:'routes'};
+    }catch(error){modernError=error;}
+    try{return await legacyRoute(origin,destination,mode,transitMode);}catch(error){
+      if(modernError?.message==='route-empty'||error?.message==='route-empty')throw Error('route-empty');
+      throw googleError(modernError,'routes');
+    }
   }
   return {route,routeCandidates,routePointInfo,settings,configured:()=>Boolean(key()),editor,detailEditor,diagnostics,prepareSave,onUserOpen};
 })();

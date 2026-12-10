@@ -1673,6 +1673,7 @@ a.text-link:active,a.tdlink:active,.edit-text:active { background: var(--blue2);
 }
 
 .booking-page > .info-row { margin-bottom:12px; }
+.booking-page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;margin-bottom:12px}.booking-page-head h2{margin-bottom:3px}.booking-page-head p{margin:0}.booking-page-head .booking-page-actions{display:flex;gap:8px;flex-wrap:wrap}.booking-flow-disclosure{margin-top:16px!important;padding:0!important;overflow:hidden}.booking-flow-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:13px 16px;cursor:pointer;list-style-position:inside;font-weight:750}.booking-flow-disclosure>summary small{color:var(--muted);font-size:12px;font-weight:500;text-align:right}.booking-flow-disclosure[open]>summary{border-bottom:1px solid var(--line);background:#f8faff}.booking-flow-body{padding:14px}.booking-flow-body>.booking-comparison-pane{margin:0;box-shadow:none;border:0;padding:0}.booking-flow-body>.booking-stage{margin:0}.booking-flow-body .booking-stage>h3{margin:0 0 4px}.v510-advanced-settings>summary small{color:var(--muted);font-weight:500}@media(max-width:600px){.booking-page-head .booking-page-actions{width:100%}.booking-page-head .booking-page-actions>.btn{flex:1}.booking-flow-disclosure>summary{align-items:flex-start}.booking-flow-disclosure>summary small{max-width:52%}.booking-flow-body{padding:12px}}
 .booking-candidates { display:grid; gap:12px; }
 .booking-candidates > * { margin:0; }
 .booking-page > :is(.booking-comparison-pane,.booking-summary,.booking-view-disclosure) { margin-top:16px; }
@@ -2700,10 +2701,12 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
 /* V5.6.9 manual scheduled transport */
 .scheduled-transfer-times{display:none}
 #data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) .scheduled-transfer-times,.planner-transfer form:has(select[name="travelMode"] option:is([value="train"],[value="flight"]):checked) .scheduled-transfer-times{display:block}
-#data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) :is([data-route-lookup],[data-route-result],.route-lookup-heading){display:none}
+#data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) :is([data-route-lookup],[data-route-result]){display:none}
 .scheduled-transfer-times .form-optional-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.scheduled-transfer-times .form-optional{margin-top:8px}
 
-#data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) .gap-duration-field,.planner-transfer form:has(select[name="travelMode"] option:is([value="train"],[value="flight"]):checked) .inline-duration-field{display:none}
+#data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked):has(select[name="routeTimeMode"] option[value="auto"]:checked) .gap-duration-field,.planner-transfer form:has(select[name="travelMode"] option:is([value="train"],[value="flight"]):checked):has(select[name="routeTimeMode"] option[value="auto"]:checked) .inline-duration-field{display:none}
+.scheduled-transfer-times:has(select[name="routeTimeMode"] option[value="manual"]:checked) .v581-auto-times{display:none}
+.scheduled-transfer-times>label{display:grid;gap:6px;margin-bottom:8px}
 
 /* V5.7: compact timeline and progressive insertion controls. */
 .v57-korean {display:block;font-size:12px;font-weight:450;color:var(--muted);line-height:1.45;margin-top:2px;overflow-wrap:anywhere;}
@@ -2727,7 +2730,7 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
 .planner .v57-hide-insert .planner-gap-add:has(>[data-act=insert-itinerary]:only-child) {display:none;}
 .planner .v57-place-link-state {display:block;font-size:11px;color:var(--muted);margin-top:2px;}
 .planner .v57-place-link-state.is-linked {color:#15803d;}
-.route-candidate {display:block;white-space:normal;text-align:left;margin:6px 0;width:100%;}
+.route-candidate-heading,.route-candidate-guide{display:block;margin:4px 0;line-height:1.5}.route-candidate-heading{color:var(--ink);font-size:14px}.route-candidate-guide{color:var(--muted);font-size:12px}.route-candidate{display:grid;gap:3px;white-space:normal;text-align:left;margin:6px 0;width:100%;}.route-candidate b{color:var(--blue);font-size:12px}.route-candidate span{color:var(--ink);font-weight:500;line-height:1.45}
 @media(hover:hover) and (pointer:fine){.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]{opacity:0;}.planner .planner-item:hover .planner-gap-add>[data-act=insert-itinerary],.planner .planner-item:focus-within .planner-gap-add>[data-act=insert-itinerary],.planner .planner-gap-add:hover>[data-act=insert-itinerary]{opacity:1;}}
 @media(max-width:760px){.planner .planner-card{padding:10px;}.planner .v57-card-tools .clock-field>summary,.planner .v51-leg .clock-field>summary,.planner .v57-card-links .btn,.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]{min-height:44px;}.planner .planner-gap-add.v51-gap{padding:0 2px;}.planner .v57-card-links{gap:10px;}}
 @media print {.planner .v57-card-tools,.planner .v57-insert-toggle{display:none!important;}}
@@ -2773,3 +2776,13 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
 .v58-route-address{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:4px;}
 .v58-update{position:fixed;z-index:100;bottom:calc(85px + env(safe-area-inset-bottom));right:16px;max-width:calc(100% - 32px);border:1px solid var(--line);background:#fff;color:var(--blue);border-radius:10px;padding:10px 14px;cursor:pointer;box-shadow:0 3px 15px #17203319;}
 @media(max-width:767px){.planner .planner-timeline .planner-card{padding:9px 10px;}.planner .planner-card .v57-card-tools .clock-field>summary,.planner .planner-card .v57-card-links .btn{min-height:44px;}.planner .planner-card .v57-card-links{gap:4px;}.live-mode .live-hero{padding:14px;}.live-mode .live-row{background:transparent;border-bottom:1px solid var(--line);border-radius:0;}.live-mode .live-row.is-now{background:var(--blue2);border-radius:8px;}.live-mode .live-row>summary{min-height:44px;padding:6px 4px;}.live-mode .live-transfer{padding-left:58px;}.live-mode .live-hero-actions .btn{min-height:44px;}}
+
+/* V5.8.2 */
+.v582-undo,.v582-checks>summary{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;border:0;background:transparent;border-radius:7px;padding:7px 9px;color:var(--muted);font-size:13px;transition:background-color .18s,color .18s;cursor:pointer;}
+.v582-undo:not(:disabled):hover,.v582-undo:not(:disabled):focus-visible{background:#fcebed;color:#c34040;}
+.v582-undo:disabled{opacity:.45;cursor:default;}
+.v582-checks{position:relative;} .v582-checks>summary{color:#b65b38;list-style:none;} .v582-checks>summary::-webkit-details-marker{display:none;} .v582-checks>summary:hover{background:#fff1e8;}
+.v582-checks>ul{position:absolute;z-index:15;right:0;top:100%;width:min(340px,85vw);margin:4px 0 0;padding:12px 16px;list-style:none;background:white;border:1px solid #e4e7ec;border-radius:10px;box-shadow:0 8px 24px #17233b18;} .v582-checks li+li{margin-top:8px;}
+.v582-route-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;} .v557-route .gap-duration-field{margin:4px 0;}
+#data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) .v582-route-tools{display:none;}
+@media(max-width:600px){.v582-checks>ul{right:auto;left:0;width:min(310px,80vw)}.v582-undo,.v582-checks>summary{min-height:44px}}
