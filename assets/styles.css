@@ -2718,16 +2718,58 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
 .planner .v57-card-tools .clock-field:not([open])>summary:hover,.planner .v51-leg .clock-field:not([open])>summary:hover {background:var(--blue2)}
 .planner .v57-card-tools .planner-duration-form::before {content:'체류';font-size:12px;color:var(--muted);margin-right:5px;}
 .planner .planner-gap-add.v51-gap {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;padding:0 8px;min-height:30px;}
-.planner .planner-gap-add.v51-gap:has(>button:only-child) {grid-template-columns:1fr;justify-items:center;}
+.planner .planner-gap-add.v51-gap:has(>[data-act=insert-itinerary]:only-child) {grid-template-columns:1fr;justify-items:center;}
 .planner .planner-gap-add.v51-gap .v51-leg {background:transparent;border:0;border-radius:0;min-width:0;padding:0 4px;gap:6px;}
 .planner .planner-gap-add.v51-gap>[data-act=insert-itinerary] {grid-column:1/-1;justify-self:center;margin:0;width:auto;min-width:64px;min-height:28px;font-size:14px;border:0;background:transparent;border-radius:6px;padding:2px 8px;color:var(--blue);box-shadow:none;}
 .planner .planner-gap-add.v51-gap>[data-act=insert-itinerary] span {font-size:12px;font-weight:600;}
 .planner .v51-leg .btn {background:transparent;box-shadow:none;padding:2px 8px;min-height:32px;}
 .planner .v57-hide-insert .planner-gap-add>[data-act=insert-itinerary] {display:none!important;}
-.planner .v57-hide-insert .planner-gap-add:has(>button:only-child) {display:none;}
+.planner .v57-hide-insert .planner-gap-add:has(>[data-act=insert-itinerary]:only-child) {display:none;}
 .planner .v57-place-link-state {display:block;font-size:11px;color:var(--muted);margin-top:2px;}
 .planner .v57-place-link-state.is-linked {color:#15803d;}
 .route-candidate {display:block;white-space:normal;text-align:left;margin:6px 0;width:100%;}
 @media(hover:hover) and (pointer:fine){.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]{opacity:0;}.planner .planner-item:hover .planner-gap-add>[data-act=insert-itinerary],.planner .planner-item:focus-within .planner-gap-add>[data-act=insert-itinerary],.planner .planner-gap-add:hover>[data-act=insert-itinerary]{opacity:1;}}
 @media(max-width:760px){.planner .planner-card{padding:10px;}.planner .v57-card-tools .clock-field>summary,.planner .v51-leg .clock-field>summary,.planner .v57-card-links .btn,.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]{min-height:44px;}.planner .planner-gap-add.v51-gap{padding:0 2px;}.planner .v57-card-links{gap:10px;}}
 @media print {.planner .v57-card-tools,.planner .v57-insert-toggle{display:none!important;}}
+
+/* V5.7.1: compact, independent transfer and schedule-add controls */
+.planner .planner-gap-add.v51-gap {grid-template-columns:minmax(0,1fr);gap:0;padding:0 8px;}
+.planner .v571-leg-edit,.planner .v571-leg-readonly {display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;width:100%;padding:5px 8px;min-height:36px;text-align:left;font:inherit;font-size:13px;color:var(--muted);background:transparent;border:0;border-radius:6px;box-shadow:none;}
+.planner .v571-leg-edit {cursor:pointer;}
+.planner .v571-leg-edit:hover,.planner .v571-leg-edit:focus-visible {background:var(--blue2);color:var(--blue);}
+.planner .v571-leg-edit.is-empty {color:var(--blue);}
+.planner .v571-gap-edit-hint {margin-left:auto;color:var(--blue);font-size:12px;white-space:nowrap;}
+.planner .v571-leg-edit small,.planner .v571-leg-readonly small {overflow-wrap:anywhere;}
+@media(max-width:760px){.planner .v571-leg-edit{min-height:44px;}}
+
+/* V5.7.2: single-row inline transfer and insertion, independent hit targets. */
+.planner .planner-timeline .planner-item {row-gap:3px;}
+.planner .planner-timeline {gap:4px;}
+.planner .planner-gap-add.v51-gap.v572-inline-gap {display:flex;align-items:center;gap:8px;min-height:30px;padding:0 4px;justify-content:initial;}
+.planner .v572-inline-gap .v571-leg-edit,.planner .v572-inline-gap .v571-leg-readonly {width:auto;flex:0 1 auto;min-width:0;min-height:30px;padding:3px 4px;font-size:12px;gap:5px;line-height:1.4;}
+.planner .v572-inline-gap .v571-leg-edit svg,.planner .v572-inline-gap .v571-leg-readonly svg {width:14px;height:14px;flex:none;}
+.planner .v572-gap-line {height:1px;background:var(--line);flex:1 0 12px;min-width:12px;}
+.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary] {flex:none;width:30px;min-width:30px;min-height:30px;height:30px;padding:0;font-size:19px;border:0;background:transparent;box-shadow:none;opacity:1;}
+.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]:hover,.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]:focus-visible {background:var(--blue2);color:var(--blue);}
+.planner .v572-inline-gap button:focus-visible {outline:2px solid var(--blue);outline-offset:1px;}
+.planner .planner-gap-add.v51-gap:has(>[data-act=insert-itinerary]:only-child) {min-height:30px;}
+@media(max-width:760px),(pointer:coarse){.planner .v572-inline-gap .v571-leg-edit,.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]{min-height:44px;}.planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]{width:44px;min-width:44px;height:44px;}.planner .planner-gap-add.v51-gap.v572-inline-gap{gap:4px;padding:0;}.planner .planner-timeline .planner-item{row-gap:2px;}}
+
+/* V5.8 — shared compact controls, scoped to planner and live views. */
+.planner .planner-timeline .planner-card{padding:10px 12px;gap:3px;min-height:0;box-shadow:none;}
+.planner .planner-card .planner-heading{margin:0;gap:6px;min-height:0;}
+.planner .planner-card .planner-heading h4{font-size:15px;line-height:1.4;margin:0;}
+.planner .planner-card .planner-card-desktop-context:empty{display:none;}
+.planner .planner-card .planner-card-desktop-context p{margin:2px 0;font-size:12px;line-height:1.45;}
+.planner .planner-card .v57-card-tools{gap:4px 8px;margin:0;}
+.planner .planner-card .v57-card-tools .clock-field>summary,.planner .planner-card .v57-card-links .btn{min-height:28px;padding:3px 5px;border:0;background:transparent;box-shadow:none;font-size:12px;}
+.planner .planner-card .v57-card-links .btn:hover{background:var(--blue2);}
+.planner .planner-card .v57-korean{margin-top:0;}
+.planner .planner-places .placecard,.planner .journey-board-library .journey-library-choice{border-radius:9px;box-shadow:none;}
+.planner .planner-places .placecard.is-picked{background:var(--blue2);border-color:var(--blue);}
+.planner .planner-places .planner-card-actions .btn,.planner .board-library-actions .btn{border:0;background:transparent;box-shadow:none;color:var(--blue);}
+.planner .v58-link-scan{font-size:12px;margin:4px 0;color:var(--blue);}
+.planner .v58-link-scan[aria-pressed=true]{background:var(--blue2);}
+.v58-route-address{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:4px;}
+.v58-update{position:fixed;z-index:100;bottom:calc(85px + env(safe-area-inset-bottom));right:16px;max-width:calc(100% - 32px);border:1px solid var(--line);background:#fff;color:var(--blue);border-radius:10px;padding:10px 14px;cursor:pointer;box-shadow:0 3px 15px #17203319;}
+@media(max-width:767px){.planner .planner-timeline .planner-card{padding:9px 10px;}.planner .planner-card .v57-card-tools .clock-field>summary,.planner .planner-card .v57-card-links .btn{min-height:44px;}.planner .planner-card .v57-card-links{gap:4px;}.live-mode .live-hero{padding:14px;}.live-mode .live-row{background:transparent;border-bottom:1px solid var(--line);border-radius:0;}.live-mode .live-row.is-now{background:var(--blue2);border-radius:8px;}.live-mode .live-row>summary{min-height:44px;padding:6px 4px;}.live-mode .live-transfer{padding-left:58px;}.live-mode .live-hero-actions .btn{min-height:44px;}}

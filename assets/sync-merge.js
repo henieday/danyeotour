@@ -81,7 +81,7 @@
   }
   function merge(base,local,remote,choices={},options={}){
     const conflicts=[],automatic=[];
-    const safeFields=new Set(["memo","name","durationMinutes","travelMinutes","travelMemo","manualGapMinutes","area","category","localName","localAddress","priority","tags","link","mapLink","text"]);
+    const safeFields=new Set(["memo","name","durationMinutes","travelMinutes","travelMemo","manualGapMinutes","area","category","localName","localAddress","koreanName","priority","tags","link","mapLink","text"]);
     const priority=(ancestor,here,there)=>equal(here,there)?0:
       ancestor!==unknown&&equal(ancestor,here)?1:ancestor!==unknown&&equal(ancestor,there)?0:-1;
     function conflict(path,topic,ancestor,here,there,localText,remoteText){
