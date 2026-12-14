@@ -2786,3 +2786,79 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
 .v582-route-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;} .v557-route .gap-duration-field{margin:4px 0;}
 #data-form:has(input[name="gapMode"]:is([value="train"],[value="flight"]):checked) .v582-route-tools{display:none;}
 @media(max-width:600px){.v582-checks>ul{right:auto;left:0;width:min(310px,80vw)}.v582-undo,.v582-checks>summary{min-height:44px}}
+/* Mobile layout, 5.10.3 */
+@media screen and (max-width:767px){
+ .sidebar .danyeo-nav.main-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .sidebar .danyeo-nav.trip-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .sidebar .danyeo-nav .navbtn{margin:0;min-width:0;padding-inline:1px;align-items:center;line-height:1.4}
+ .sidebar .danyeo-nav .navbtn span:last-child{display:block;font-size:clamp(11px,3vw,12px)}
+ .sidebar .danyeo-brand{--brand-logo-width:clamp(112px,39vw,156px)}
+ .sidebar .danyeo-sync-mobile{min-width:0;max-width:48%;white-space:normal;line-height:1.35}
+ .app .main .content{padding-inline:clamp(12px,4vw,20px);padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+ .app:has(.journey-add,.journey-add-menu) .main .content{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+ .app .collection-intro{margin-bottom:16px}
+ .collection-intro .hint{margin-top:6px;line-height:1.5}
+ .content .collection-counts{margin-bottom:14px}
+ .content .collection-counts .overview-item span{font-size:clamp(11px,3vw,13px);word-break:keep-all}
+ .travel-search .hint:empty{display:none}
+ .app :is(.panel,.info-row,.flexgap,.planner-heading,.booking-page-head,.booking-summary-actions,.live-hero-actions,.settings-field)>*{min-width:0}
+ .app :is(h1,h2,h3,h4,.hint,.booking-current-pick-copy,.live-row-detail,.note-detail),.modal .route-candidate span{overflow-wrap:anywhere;word-break:keep-all}
+ .app :is(.detail-tabs,.planner-view-tabs,.prep-tabs,.daynav,.trip-timetable){max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scroll-padding-inline:12px}
+ .app :is(.detail-tabs,.planner-view-tabs,.prep-tabs,.daynav)>button{min-height:44px;flex-shrink:0;white-space:nowrap}
+ .planner .planner-heading-actions{position:relative;width:100%;justify-content:flex-start;gap:4px 8px}
+ .planner-heading-actions .v582-checks{position:static}
+ .planner-heading-actions .v582-checks>ul{inset:100% 0 auto;width:100%;max-height:35dvh;overflow:auto;overflow-wrap:anywhere}
+ .planner .v57-card-tools,.planner .v57-card-links,.live-hero-actions,.booking-summary-actions,.booking-card-actions,.v582-route-tools{flex-wrap:wrap;gap:6px 8px}
+ .planner .v57-card-tools .clock-field>summary,.planner .v57-card-links .btn,.app .booking-page-actions .btn,.app .booking-card-actions .btn,.app .journey-quick-actions .btn,.app .calendar-header .calendar-nav,.modal .btn,.modal .close{min-height:44px}
+ .modal .close,.app .calendar-header .calendar-nav{min-width:44px}
+ .booking-page .booking-flow-disclosure{overflow:visible}
+ .booking-page .booking-flow-disclosure>summary{align-items:center;border-radius:14px}
+ .booking-flow-disclosure>summary:after{content:'＋';color:var(--blue)}
+ .booking-flow-disclosure[open]>summary:after{content:'−'}
+ .booking-flow-disclosure>summary small{margin-left:auto}
+ .booking-flow-body .booking-section{padding:12px}
+ .app :is(.booking-page-actions,.booking-summary-actions,.booking-card-actions,.live-hero-actions,.journey-quick-actions,.v556-settings) .btn,.modal .btn{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+ .modal-cover .modal{max-height:92dvh;max-width:100%;overscroll-behavior:contain;scroll-padding-block:60px 96px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+ .modal :is(.fgroup,fieldset,.formgrid>*,.form-optional-fields>*){min-width:0;max-width:100%}
+ #root :is(input:not([type=radio],[type=checkbox],[type=range],[type=file]),select,textarea):not([hidden]){font-size:16px;min-width:0;max-width:100%;scroll-margin-block:96px}
+ .modal .modalactions{flex-wrap:wrap;gap:8px}
+ .modal .modalactions>.btn,.modal .v582-route-tools>.btn{flex:1 1 106px;padding-inline:10px}
+ .modal .v557-route .route-candidate{display:grid;justify-items:start;justify-content:stretch;gap:4px}
+ .app .calendar-header{gap:10px}
+ .app .calendar-panel{padding:10px!important}
+ .app .settings-field{flex-wrap:wrap;gap:8px}
+}
+@media screen and (max-width:480px){
+ .modal .formgrid,.modal .form-optional-fields,.modal .booking-fieldset,.modal .v557-route .form-optional-fields{grid-template-columns:minmax(0,1fr)}
+ .modal .booking-option-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app .booking-summary-actions>.btn,.app .travel-search .field{width:100%}
+ .app .booking-flow-body{padding:10px}
+ .app .booking-page-head .booking-page-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
+ .app .booking-compare-mobile{min-width:0;max-width:100%}
+ .app .booking-mobile-scroll{overflow-x:auto;scroll-padding-inline:10px}
+}
+@media screen and (min-width:768px){
+ .booking-page .booking-flow-disclosure{overflow:visible}
+ .booking-page .booking-flow-disclosure>summary{align-items:center;border-radius:14px;gap:12px}
+ .booking-flow-disclosure>summary::after{content:'＋';color:var(--blue)}
+ .booking-flow-disclosure[open]>summary::after{content:'−'}
+ .booking-flow-disclosure>summary small{margin-left:auto}
+ .modal .v557-route .route-candidate{display:grid;justify-items:start;gap:4px}
+}
+@media screen{
+ .booking-flow-disclosure>summary{min-height:44px;cursor:pointer;list-style:none}
+ .booking-flow-disclosure>summary::-webkit-details-marker{display:none}
+ .booking-flow-disclosure>summary>span{flex-shrink:0}
+ .booking-flow-disclosure>summary small{min-width:0;word-break:keep-all;overflow-wrap:anywhere;text-align:right}
+ .booking-page :is(h2,h3,h4),.modal .route-candidate,.modal .route-candidate-guide{overflow-wrap:anywhere;white-space:normal}
+ .modal .route-candidate{min-height:48px;text-align:left;max-width:100%}
+ .app :is(.booking-option-card,.v512-mode-card,.planner-timing-options label):has(input:focus-visible),
+ :is(.booking-flow-disclosure>summary,.route-candidate,.navbtn,.btn):focus-visible{outline:3px solid #2468d7;outline-offset:2px}
+ .planner .planner-gap-add.v51-gap>[data-act=insert-itinerary]:focus-visible{opacity:1}
+}
+@media screen and (max-width:767px),screen and (pointer:coarse){
+ .modal .v582-route-tools>.btn,.modal .modalactions>.btn,.app .booking-page .list-actions>.btn{min-height:44px}
+ .modal .v557-route .route-candidate{width:100%;padding:12px}
+ .booking-page .booking-flow-disclosure>summary{gap:8px;min-height:48px}
+ .booking-flow-disclosure>summary small{line-height:1.45}
+}
