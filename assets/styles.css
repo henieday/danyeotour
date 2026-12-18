@@ -2862,3 +2862,280 @@ body:has(.trip-editor-cover) .journey-detail-header { visibility:hidden; }
  .booking-page .booking-flow-disclosure>summary{gap:8px;min-height:48px}
  .booking-flow-disclosure>summary small{line-height:1.45}
 }
+
+/* Place library titles and sorting */
+.library-search-sort{display:grid;grid-template-columns:minmax(0,1fr) minmax(96px,7rem);gap:8px;min-width:0}
+.library-search-sort .field{min-width:0;width:100%;min-height:44px;padding-inline:9px}
+.journey-library-tools{grid-template-columns:minmax(0,1fr)}
+.planner .journey-board-library .journey-library-choice>span,
+.timeline-library-list .journey-library-choice>span{font-size:16px;font-weight:700;line-height:1.4;display:block;overflow-wrap:anywhere;white-space:normal}
+.timeline-library-list .journey-library-choice{min-width:0;text-align:left}
+.journey-board-library .journey-library-choice>small.v57-korean,
+.timeline-library-list .journey-library-choice>small.v57-korean,
+.placecard-heading .planner-place-choice>small.v57-korean{font-size:13px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;color:var(--muted);font-weight:450}
+.placecard-heading .planner-place-choice>strong{font-size:18px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+
+/* 5.13 — shared controls, booking overview, planning */
+.dy-filters,.dy-sort,.dy-book-info,.dy-book-overview>div:first-child,.dy-direct-book{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dy-filters{margin:10px 0;min-width:0}
+.dy-filters .field,.dy-sort select.field{width:auto;max-width:100%;min-width:0;font-size:14px;min-height:40px;padding-inline:11px}
+.dy-filters>div{min-width:0}
+.dy-filters label,.dy-sort,.dy-seats summary{display:flex;align-items:center;gap:7px;min-height:40px;font-size:14px;color:var(--muted);cursor:pointer}
+.dy-sort{justify-content:flex-end;margin:0 0 10px}
+.dy-book-overview{background:#f0f5ff;border:1px solid #dce7ff;border-radius:16px;padding:16px;margin:0 0 14px}
+.dy-book-overview>div:first-child{gap:6px 14px;margin-bottom:11px}
+.dy-group-jumps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,202px),1fr));gap:9px}
+.dy-group-jumps button{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:8px;background:#fff;color:#162239;border:1px solid #e0e8f5;padding:13px 14px;border-radius:11px;font-size:14px;font-weight:650;line-height:1.5;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.dy-group-jumps button:hover,.dy-group-jumps button:focus-visible{border-color:var(--blue)}
+.dy-group-jumps b{flex:none;font-size:13px;color:var(--blue)}
+.dy-group-jumps .is-booked{color:#147350}
+.dy-book-info:empty{display:none}
+.dy-book-info span{background:#f1f5fa;color:#344767;border-radius:7px;padding:6px 9px;font-weight:600;font-size:13px;overflow-wrap:anywhere}
+.dy-direct-book{grid-column:1/-1;background:#f2f6ff;padding:14px;border-radius:12px;cursor:pointer;flex-wrap:nowrap;gap:12px}
+.dy-direct-book input,.dy-filters input[type=checkbox]{width:19px;min-height:0;height:19px;flex:none;accent-color:var(--blue)}
+.dy-direct-book small{display:block;color:#53627a;font-weight:450;line-height:1.45;margin-top:3px}
+.dy-direct-book:has(:checked){box-shadow:inset 0 0 0 1px var(--blue)}
+.dy-alert{padding:10px 12px;background:#fff5e3;border-radius:10px;line-height:1.55;color:#8b4b06;font-size:14px}
+.dy-seats summary{display:list-item;padding:8px 0}
+.booking-page .selected-booking,.booking-page .booking-section{min-width:0;scroll-margin-block-start:100px}
+.booking-page .booking-confirmation-actions,.booking-page .booking-group-compare-link,.booking-page .booking-section-head{flex-wrap:wrap;gap:8px}
+.booking-page .booking-section-head>div:first-child{min-width:0;flex:1}
+.booking-page .booking-card-heading h4{font-size:18px;line-height:1.4;letter-spacing:-.02em}
+.booking-page .booking-summary-list .booking-card-details{margin-top:4px}
+.booking-page .flight-leg-context{white-space:normal;overflow-wrap:anywhere}
+.dy-ready{display:inline-block;font-size:13px;margin-top:6px;line-height:1.5;color:white}
+.dy-pick{display:inline-grid;place-items:center;min-width:23px;height:23px;padding-inline:4px;line-height:1;background:var(--blue);color:white;font-size:12px;font-weight:700;border-radius:16px;font-variant-numeric:tabular-nums}
+.planner .planner-places .planner-place-choice:has(.dy-pick)::before{display:none}
+.planner .planner-place-choice .dy-pick{position:absolute;left:-3px;top:6px}
+.planner .planner-places .placecard{display:flex;flex-direction:column;min-width:0}
+.planner .planner-places .placecard .planner-card-actions{margin-top:auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.planner .placecard-meta{flex-wrap:wrap;line-height:1.5}
+.planner .placecard-meta .hint:empty{display:none}
+.planner .placegrid.planner-places.dy-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.planner .planner-places.dy-list .placecard{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:12px 16px;gap:5px 16px}
+.planner .planner-places.dy-list .planner-card-actions{grid-column:2;grid-row:1;margin:0}
+.planner .planner-places.dy-list .placecard>:not(.planner-card-actions){grid-column:1}
+.journey-board-library .dy-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:6px;margin:2px 0}
+.journey-board-library .dy-filters .field{width:100%;padding-inline:6px;font-size:13px}
+.journey-board-library .journey-library-choice{overflow-wrap:anywhere}
+.prep-check:has(input:checked) label b{text-decoration:line-through;color:#768398}
+.prep-check:has(input:checked) label small{color:#768398}
+.prep-check label{min-width:0;overflow-wrap:anywhere}
+.planner .planner-card .v57-korean,.trip-timetable .v57-korean,.journey-board-day .v57-korean{font-size:13px;font-weight:450;line-height:1.4}
+.planner .planner-date-rail{scroll-padding-inline:10px;scrollbar-width:thin}
+.planner .planner-heading .hint{line-height:1.55;overflow-wrap:anywhere}
+@media screen and (min-width:1024px) and (min-height:730px){
+ .planner .journey-board-library{position:sticky;top:78px;max-height:calc(100dvh - 102px);overflow-y:auto;overscroll-behavior:contain}
+ .planner .journey-board-library ul{max-height:clamp(190px,calc(100dvh - 555px),600px)}
+ .planner .journey-board-library .board-library-footer{position:sticky;bottom:0;padding-top:8px;background:white;z-index:2}
+}
+@media screen and (max-width:767px){
+ .dy-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .app .dy-filters .field,.dy-filters>div>.field,.dy-sort select.field,.app .journey-board-library .dy-filters .field{font-size:16px;min-height:44px;width:100%;min-width:0}
+ .dy-filters label{font-size:14px;min-height:44px}
+ .dy-sort{flex-wrap:nowrap;display:grid;grid-template-columns:auto minmax(0,1fr)}
+ .dy-book-overview{padding:12px}
+ .dy-group-jumps button{padding:11px 12px}
+ .booking-page .booking-confirmation,.booking-page .booking-confirmation-actions{width:100%;align-items:center;flex-wrap:wrap;gap:8px}
+ .booking-page .booking-confirmation-actions .btn,.booking-page .list-actions .btn{min-height:44px;flex:1 1 auto}
+ .booking-page .booking-card-heading h4,.app .placecard-heading .planner-place-choice>strong,.planner .planner-heading h4{font-size:17px}
+ .planner .planner-places.dy-list .placecard{display:flex;align-items:stretch;gap:6px;padding:12px}
+ .planner .planner-places .planner-card-actions .btn{min-height:44px;flex:1;justify-content:center}
+ .app .planner .trip-timetable{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;scroll-snap-type:none}
+ .app .planner .trip-timetable section{width:100%;min-width:0;max-width:100%;scroll-margin-block-start:80px}
+ .app .planner .trip-timetable table{width:100%;table-layout:fixed}
+ .app .planner .trip-timetable td{font-size:14px;padding:10px 6px}
+ .app .planner .trip-timetable td button{font-size:15px;min-height:40px}
+ .app .planner .trip-timetable th:first-child{width:24%}
+ .modal-cover .modal .modalactions{position:sticky;bottom:0;z-index:4;background:white;padding-block:10px calc(10px + env(safe-area-inset-bottom,0px))}
+ .app .planner .ds-selection{position:sticky;top:6px;z-index:5;gap:6px;padding:8px;background:#f1f6ff;border-radius:12px}
+ .app .planner .ds-selection .btn{padding-inline:9px;font-size:13px;min-height:42px}
+ .app .planner .planner-date-rail{position:sticky;top:0;z-index:5;background:#f6f8fc;padding-block:6px}
+}
+
+/* 5.14 • places, plans and reservations */
+.ux-library,.ux-tools,.ux-place,.ux-title,.ux-find,.ux-find label,.ux-heading,.ux-ticket,.ux-segment,.ux-segment>div>*{min-width:0}
+.ux-library{container:library / inline-size}
+.ux-library button,.ux-tools button,.ux-note,.ux-batch summary,.ux-manage summary{cursor:pointer;font:inherit}
+.ux-library button:focus-visible,.ux-note:focus-visible,.ux-tools button:focus-visible,.ux-manage summary:focus-visible{outline:3px solid #2860d7;outline-offset:2px}
+.ux-find{display:grid;align-items:stretch;grid-template-columns:minmax(0,1fr) minmax(110px,auto) auto auto;gap:8px}
+.ux-find label{position:relative;display:flex;align-items:center}
+.ux-find label>svg{position:absolute;left:14px;color:#64748b;pointer-events:none}
+.ux-find label input.field{width:100%;min-width:0;padding-left:40px}
+.ux-find .field,.ux-find .ux-control{min-width:0;min-height:44px;border-radius:12px;font-size:14px;border:1px solid #dce3ec;background:#fff;box-shadow:none}
+.ux-find .ux-control{padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:#384b63;font-weight:600;white-space:nowrap}
+.ux-control[aria-expanded=true],.ux-control[aria-pressed=true]{border-color:#a9c7ff;color:#205cda;background:#eaf1ff}
+.ux-tools [hidden],.ux-check{display:none!important}
+.ux-tools #ux-filter-panel{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:white;border:1px solid #e0e6ef;border-radius:14px;padding:12px;margin:8px 0}
+.ux-tools #ux-filter-panel .dy-filters{margin:0}
+.ux-tools .ux-result{display:flex;align-items:center;gap:10px;margin:8px 0 0;font-size:13px;color:#53647e;overflow-wrap:anywhere}
+.ux-result button,.ux-tools .ux-select-all{border:0;background:transparent;color:#245acc;font-size:13px;min-height:32px}
+.ux-tools.compact .ux-find{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.ux-tools.compact label,.ux-tools.compact .dy-filters,.ux-tools.compact .ux-find label{grid-column:1/-1;width:100%}
+.ux-tools.compact #ux-filter-panel{padding:6px;border:0}
+.ux-library .planner-place-filters{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:14px 1px 18px;scrollbar-width:thin;max-width:100%;margin:0}
+.ux-library .planner-place-filters .planner-place-category{flex:none;background:transparent;border:0;color:#53647b;box-shadow:none;font-size:14px;min-height:36px;font-weight:550;padding:6px 12px;border-radius:24px}
+.ux-library .planner-place-filters .planner-place-category[aria-pressed=true]{background:#172b48;color:white}
+.ux-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,291px),1fr));gap:14px;align-items:stretch}
+.ux-place{--cue:#75849b;display:flex;flex-direction:column;gap:12px;position:relative;background:#fff;border:1px solid #e1e6ee;border-radius:17px;padding:18px 18px 12px;box-shadow:0 2px 5px #173b6804}
+.ux-place[data-category=restaurant]{--cue:#e98848}
+.ux-place[data-category=cafe]{--cue:#b18a60}
+.ux-place[data-category=sight]{--cue:#2a9a85}
+.ux-place[data-category=shopping]{--cue:#bf669c}
+.ux-place[data-category=hotel]{--cue:#6e75c6}
+.ux-place[data-category=transport]{--cue:#468cd4}
+.ux-heading{display:flex;align-items:flex-start;gap:8px}
+.ux-heading .booking-card-menu{margin:-10px -10px 0 0;flex:none;position:relative;inset:auto}
+.ux-heading .booking-card-menu[open],.ux-place:has(details[open]){z-index:8}
+.ux-heading .booking-card-menu summary{display:grid;place-items:center;color:#6b7991;width:40px;height:40px}
+.ux-place .ux-title{flex:1;text-align:left;display:block;word-break:keep-all;overflow-wrap:anywhere;white-space:normal;color:#122039;padding:0;background:none;border:0}
+.ux-title strong{display:block;line-height:1.36;font-size:19px;font-weight:730;letter-spacing:-.035em}
+.ux-title .v57-korean{font-size:13px;line-height:1.5;color:#647188;margin-top:4px}
+.ux-kicker{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:550;color:#56637a;margin-bottom:8px;line-height:1.5}
+.ux-kicker i{border-radius:50%;background:var(--cue);height:8px;width:8px;flex:none}
+.ux-kicker b{color:#235ac7;white-space:nowrap}
+.ux-note,.ux-place .ux-note{color:#35455b;background:#f4f7fb;display:flex;gap:9px;align-items:flex-start;padding:11px 12px;border:0;line-height:1.6;font-size:14px;width:100%;min-height:43px;text-align:left;border-radius:11px;overflow-wrap:anywhere}
+.ux-note svg{color:#6c7f9c;flex:none;margin-top:2px;width:16px;height:16px}
+.ux-note span,.ux-small-note{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line}
+.ux-note.full-note{margin:16px 0}
+.ux-note.full-note span{display:block;white-space:pre-wrap}
+.ux-place .ux-note.empty-note{color:#687990;background:transparent;padding-left:0}
+.ux-note:is(:focus-visible,:hover),.ux-place .ux-note:hover{background:#eaf2ff;color:#1746a6}
+.ux-editor{display:grid;gap:8px;min-width:0;grid-column:1/-1}
+.ux-editor textarea{width:100%;padding:14px;min-height:155px;line-height:1.6;font-size:16px;resize:vertical;border:1px solid #cad5e3;border-radius:12px}
+.modal-cover .modal:has(.ux-editor){width:min(100%,480px)}
+.ux-bottom,.ux-actions,.ux-place .ux-add,.ux-batch,.ux-ticket-foot,.ux-ticket-links{display:flex;align-items:center;gap:8px}
+.ux-bottom{margin-top:auto;justify-content:space-between;flex-wrap:wrap}
+.ux-when{color:#235abc;font-size:13px;font-weight:600}
+.ux-actions{margin-left:auto}
+.ux-place .ux-add,.ux-map{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:40px;padding:0 12px;font-size:14px;border-radius:10px;font-weight:650;border:0;gap:3px}
+.ux-map{color:#455572}
+.ux-place .ux-add{background:#eaf1ff;color:#1b52c5}
+.ux-place .ux-add:hover{background:#245ce0;color:white}
+.ux-place:has(.ux-title:hover){border-color:#afc5e5}
+.picking .ux-place{cursor:pointer}
+.picking .ux-check{display:grid!important;place-items:center;flex:none;background:none;border:0;width:34px;height:38px;margin:-7px 0 0 -6px}
+.picking .ux-check i{width:21px;height:21px;border:1.5px solid #bcc9d9;border-radius:7px}
+.ux-place.chosen{border-color:#2860e2;background:#f5f8ff;box-shadow:inset 0 0 0 1px #2860e2}
+.ux-bottom:empty{display:none}
+.ux-batch{position:sticky;top:10px;z-index:12;color:#183960;flex-wrap:wrap;margin-bottom:14px;padding:8px 12px;border-radius:14px;background:white;box-shadow:0 4px 20px #14397818;border:1px solid #cbdefe;font-size:14px}
+.ux-batch>b{margin-right:auto}
+.ux-batch>button:not(.btn),.ux-batch-menu summary{border:0;background:transparent;color:#445576;padding:10px 6px;list-style:none}
+.ux-batch-menu{position:relative}
+.ux-batch-menu>div{position:absolute;top:100%;right:0;box-shadow:0 6px 30px #18234b22;padding:6px;display:grid;min-width:168px;border-radius:14px;background:white;border:1px solid #dde6f1;max-height:45dvh;overflow-y:auto}
+.ux-batch-menu :is(a,button){border:0;background:white;text-align:left;color:#384966;padding:12px;font-size:14px}
+.ux-batch-menu [data-act=dy-place-delete]{color:#bd3434}
+.ux-no-results{padding:44px 0;display:grid;justify-items:center;gap:16px}
+.ux-grid.is-list{grid-template-columns:minmax(0,1fr);gap:8px}
+.ux-grid.is-list .ux-place{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) auto;align-items:center;padding:15px 18px;gap:16px}
+.ux-grid.is-list .ux-bottom{margin:0;grid-column:3}
+.ux-grid.is-list .ux-kicker{margin-bottom:3px}
+.ux-grid.is-list .ux-title strong{font-size:17px}
+.ux-small-note,.journey-board-library .journey-library-choice>small.ux-small-note,.ux-board-note,.ux-book-note{font-size:14px;line-height:1.55;color:#425574;overflow-wrap:anywhere;white-space:pre-line;background:#f3f6fa;border-radius:9px;padding:8px 10px;margin:4px 0 0;text-align:left;max-width:100%;font-weight:450}
+.journey-board-library .journey-library-choice>small.ux-small-note{font-size:13px}
+.ux-board-note{grid-column:1/-1}
+.journey-board-card>strong{display:block;overflow:visible}
+.planner .planner-card .note-detail,.trip-timetable td span[title]{white-space:pre-line;line-height:1.55}
+@container library (max-width:740px){
+ .ux-grid.is-list .ux-place{display:flex;align-items:stretch;gap:8px;padding:14px 16px 10px}
+ .ux-grid.is-list .ux-bottom{margin-top:auto}
+ .ux-find{grid-template-columns:1fr auto auto}
+ .ux-find label{grid-column:1/-1}
+}
+
+.booking-page .booking-summary:has(.ux-ticket){background:transparent;box-shadow:none;padding:0;border:0}
+.booking-page .booking-summary:has(.ux-ticket) .booking-summary-head>div{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.booking-page .booking-summary:has(.ux-ticket) h3{font-size:16px}
+.booking-page .booking-summary-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:16px;align-items:start;list-style:none}
+.booking-page .booking-summary-list .ux-ticket{display:grid;gap:15px;background:white;border:1px solid #dce5ef;border-radius:18px;padding:20px;margin:0;min-width:0;overflow:visible;container:ticket / inline-size}
+.ux-ticket>header{display:flex;align-items:flex-start;gap:8px}
+.ux-ticket>header>div{flex:1;min-width:0}
+.ux-ticket>header small,.ux-ticket-foot small,.ux-route small{font-size:13px;line-height:1.45;color:#637289;display:block;overflow-wrap:anywhere}
+.ux-ticket>header h4{font-size:20px;line-height:1.35;margin:4px 0 0;letter-spacing:-.03em}
+.ux-ticket>header .booking-card-menu{margin:-6px -8px 0 0}
+.ux-state{font-size:12px;font-weight:650;white-space:nowrap;color:#98520d;padding:5px 9px;border-radius:8px;background:#fff3df}
+.ux-state.ok{color:#116c59;background:#e4f7f0}
+.ux-ticket .ux-segments{display:grid;background:#f3f7fd;border-radius:14px;padding:0 16px}
+.ux-segment{padding:14px 0}
+.ux-segment+.ux-segment{border-top:1px dashed #c1d0e5}
+.ux-segment-head,.ux-route,.ux-balance{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ux-segment-head{font-size:13px;color:#476185;margin-bottom:7px;flex-wrap:wrap}
+.ux-segment-head b{font-weight:600;overflow-wrap:anywhere}
+.ux-route{display:grid;grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr);align-items:baseline}
+.ux-route span{font-size:20px;text-align:center;color:#5582bf}
+.ux-route div:last-child{text-align:right}
+.ux-route strong{line-height:1.3;font-size:clamp(18px,6cqw,25px);font-weight:710;color:#162a48;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ux-details-text,.ux-ticket p{font-size:14px;margin:0;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+.ux-ticket .ux-book-note{border-left:3px solid #afc7e7;background:none;border-radius:0;padding:0 12px}
+.ux-ticket-foot{justify-content:space-between;flex-wrap:wrap;gap:10px}
+.ux-ticket-links{flex-wrap:wrap;margin-left:auto}
+.ux-ticket-foot strong{display:block;font-size:18px;color:#1a345a;margin-top:3px}
+.ux-manage{border-top:1px solid #e8edf4;padding-top:8px;min-width:0}
+.ux-manage>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#4d627e;font-size:14px;min-height:38px;list-style:none}
+.ux-manage>summary:after{content:'＋'}
+.ux-manage[open]>summary:after{content:'−'}
+.ux-manage[open]>*+*{margin-top:12px}
+.ux-ticket .booking-confirmation{flex-wrap:wrap}
+.ux-ticket .booking-confirmation .tag{display:none}
+.ux-ticket .booking-confirmation-actions{justify-content:flex-start}
+.ux-ticket .reservation-money,.ux-ticket .booking-payment-line{flex-wrap:wrap;min-width:0}
+.ux-balance{margin:16px 0 8px;flex-wrap:wrap;font-size:14px;color:#596b82}
+.ux-balance b{color:#1c304e}
+.ux-meter{height:7px;border-radius:9px;background:#e4ebf6;margin:8px 0 18px;overflow:hidden}
+.ux-meter i{display:block;height:100%;border-radius:inherit;background:var(--blue)}
+.app .budget-overview .budget-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.app .budget-overview .budget-mode>.btn{background:#f7f9fc;display:grid;justify-items:start;text-align:left;min-width:0;padding:16px;border-radius:14px;border:1px solid #dfe6f0;white-space:normal;overflow-wrap:anywhere;color:#455b77}
+.app .budget-overview .budget-mode>.btn[aria-pressed=true]{color:#204cbd;border-color:#90b2ff;background:#edf4ff}
+.app .budget-overview .budget-mode strong{font-size:clamp(16px,2vw,24px);line-height:1.3;letter-spacing:-.03em;font-variant-numeric:tabular-nums;max-width:100%}
+.prep-checklist .prep-check{padding-block:14px;gap:12px}
+.prep-checklist .prep-check label{display:flex;align-items:center;gap:12px;cursor:pointer}
+.prep-checklist .prep-check input{width:20px;height:20px;flex:none;accent-color:var(--blue)}
+@media(max-width:767px){
+ .ux-find{grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+ .ux-find label{grid-column:1/-1}
+ .ux-find .ux-control{padding-inline:10px;font-size:14px}
+ .ux-find .field,.ux-find select.field{font-size:16px;width:100%;min-height:44px}
+ .ux-find select.field{padding-inline:7px}
+ .ux-library .planner-place-filters .planner-place-category{min-height:42px}
+ .ux-library .planner-place-filters{padding-block:9px 12px}
+ .ux-place,.ux-grid.is-list .ux-place{padding:15px 15px 10px;gap:10px}
+ .ux-title strong,.ux-grid.is-list .ux-title strong{font-size:18px}
+ .ux-add,.ux-map,.ux-note,.ux-batch button,.ux-manage>summary,.ux-heading .booking-card-menu summary,.ux-ticket .btn{min-height:44px}
+ .ux-batch{gap:5px;padding:5px 8px;font-size:13px;top:4px}
+ .ux-batch .btn{padding-inline:10px}
+ .ux-batch-menu{position:static}
+ .ux-batch-menu>div{left:0;right:auto}
+ .ux-batch-menu :is(a,button){min-height:44px}
+ .booking-page .booking-summary-list .ux-ticket{padding:15px;gap:12px}
+ .ux-ticket .ux-segments{padding-inline:12px}
+ .ux-ticket>header h4{font-size:18px}
+ .app .budget-overview .budget-mode{gap:8px}
+ .app .budget-overview .budget-mode>.btn{padding:12px 8px;font-size:13px}
+ .app .budget-overview .budget-mode strong{font-size:16px}
+ .ux-balance{font-size:13px}
+}
+@media(max-width:360px){
+ .ux-find .ux-control{padding-inline:7px;font-size:13px}
+ .ux-find .ux-control svg{display:none}
+ .app .budget-overview .budget-mode{grid-template-columns:1fr}
+}
+.ux-library .ux-batch .btn{font-size:14px;font-weight:650}
+.ux-heading .ux-check i{box-sizing:border-box}
+.ux-library .ux-grid.is-list .ux-heading{align-self:stretch}
+.ux-place .ux-note span{word-break:normal;overflow-wrap:anywhere}
+.ux-note.full-note,.ux-editor textarea{overflow-wrap:anywhere}
+.ux-ticket .ux-manage .booking-confirmation-actions .btn{font-size:14px}
+.app .journey-detail-header .detail-meta{flex-wrap:wrap}
+@media(max-width:767px){
+ .app .journey-detail .journey-detail-header{margin-bottom:12px;gap:10px}
+ .app .journey-detail .journey-detail-header .h1{font-size:23px;line-height:1.35}
+ .app .planner .planner-view-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;overflow:visible;padding:4px;border-radius:13px}
+ .app .planner .planner-view-tabs .subtab{width:100%;min-width:0;min-height:42px;white-space:nowrap;letter-spacing:-.05em;font-size:clamp(12px,3.55vw,15px);padding-inline:1px;justify-content:center}
+ .app .ux-library .ux-place .ux-note{font-size:15px}
+ .app .ux-library .ux-grid.is-list{gap:0;border:1px solid #e3e8f2;background:white;border-radius:16px}
+ .app .ux-library .ux-grid.is-list .ux-place{border-radius:0;border:0;border-bottom:1px solid #e6ebf3;background:transparent;box-shadow:none}
+ .app .ux-library .ux-grid.is-list .ux-place.chosen{background:#eff5ff}
+ .app .ux-library .ux-grid.is-list .ux-place:first-child{border-top-left-radius:16px;border-top-right-radius:16px}
+ .app .ux-library .ux-grid.is-list .ux-place:last-child{border-bottom:0;border-bottom-left-radius:16px;border-bottom-right-radius:16px}
+ .app .ux-grid.is-list .ux-place .empty-note{padding:0;min-height:40px;align-items:center}
+}
