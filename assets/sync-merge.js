@@ -5,7 +5,7 @@
     settings:'설정',scheduleDays:'하루 시작 시간',title:'여행 이름',start:'출발일',end:'종료일',
     country:'국가',cities:'도시',people:'인원',name:'이름',memo:'메모',total:'금액',done:'완료 상태',
     durationMinutes:'체류 시간(분)',travelMinutes:'이동 시간(분)',place:'장소',status:'상태',
-    review:'여행 후기',itineraryOrder:'일정 순서',flightSelection:'선택한 항공권',hotelSelection:'선택한 숙소'};
+    updatedAt:'수정 시각',koreanName:'한글 이름',localName:'현지 이름',area:'지역',category:'분류',travelMemo:'이동 메모',fixed:'시간 고정',priority:'우선순위',actualTotal:'실제 지출',review:'여행 후기',itineraryOrder:'일정 순서',flightSelection:'선택한 항공권',hotelSelection:'선택한 숙소'};
   const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
   const own=(value,key)=>Object.hasOwn(value||{},key);
   function equal(a,b){
@@ -26,7 +26,7 @@
     if(value===undefined) return '삭제됨';
     if(value===true||value===false) return value?'예':'아니요';
     if(value===null||value==='') return '미입력';
-    return typeof value==='object'?'내용이 바뀌었어요':String(value).slice(0,120);
+    return typeof value==='object'?'내용이 바뀌었어요':String(value);
   }
   function preview(value,other,base){
     if(!record(value)) return caption(value);
@@ -81,7 +81,7 @@
   }
   function merge(base,local,remote,choices={},options={}){
     const conflicts=[],automatic=[];
-    const safeFields=new Set(["memo","name","durationMinutes","travelMinutes","travelMemo","manualGapMinutes","area","category","localName","localAddress","koreanName","priority","tags","link","mapLink","text"]);
+    const safeFields=new Set(["name","durationMinutes","travelMinutes","manualGapMinutes","area","category","localName","localAddress","koreanName","priority","tags","link","mapLink","text"]);
     const priority=(ancestor,here,there)=>equal(here,there)?0:
       ancestor!==unknown&&equal(ancestor,here)?1:ancestor!==unknown&&equal(ancestor,there)?0:-1;
     function conflict(path,topic,ancestor,here,there,localText,remoteText){
@@ -106,6 +106,14 @@
       if(state>=0)return state===1?there:here;
       if(!record(ancestor)||!record(here)||!record(there))return conflict(path,topic,ancestor,here,there);
       if([ancestor,here,there].some(r=>r.fixed||r.visited||r.reservationStatus||r.reservationLink||r.bookingEventRef||r.paymentTracked||Number.isFinite(r.actualTotal))&&path.includes('itinerary'))return conflict(path,topic,ancestor,here,there);
+      // A place form stamps every edit. The stamp must never decide which content survives.
+      if(path.at(-2)==='places'){
+        const row=fields(ancestor,here,there,path,topic,['updatedAt']);
+        const times=[ancestor.updatedAt,here.updatedAt,there.updatedAt].filter(t=>typeof t==='string'&&Number.isFinite(Date.parse(t)));
+        if(times.length)row.updatedAt=times.sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
+        else if(here.updatedAt!=null||there.updatedAt!=null)row.updatedAt=there.updatedAt??here.updatedAt;
+        return row;
+      }
       return fields(ancestor,here,there,path,topic);
     }
     function byItem(ancestor,here,there,path,topic,apply){
@@ -219,6 +227,11 @@
         const l=here[key],r=there[key],a=valueAt(ancestor,key);
         if(!l&&!r) continue;
         const context=topic+' · '+(labels[key]||key);
+        if([a,l,r].some(rows=>rows!==unknown&&Array.isArray(rows)&&(rows.some(x=>!x?.id)||new Set(rows.map(x=>x.id)).size!==rows.length))){
+          const picked=unit(a,l,r,[...path,key],context);
+          if(picked!==undefined)result[key]=picked;
+          continue;
+        }
         if(key==='flights'||key==='hotels'){
           const quotes=rows=>rows===unknown?unknown:values(rows).map(({selected,...row})=>row);
           const rows=byItem(quotes(a),quotes(l),quotes(r),[...path,key],context);

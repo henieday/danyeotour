@@ -156,9 +156,9 @@
     const record=makeArchive(s,'backup-restore',{serialized:JSON.stringify(current),base:s.cache.base,dirty:s.cache.dirty},{serialized:JSON.stringify(backup),base:s.cache.base,dirty:true});
     return persistArchive(record);
   }
-  function downloadCheckpoint(record){
+  function downloadCheckpoint(record,side='recovery'){
     const url=URL.createObjectURL(new Blob([record.serialized],{type:'application/json'}));
-    const a=document.createElement('a');a.href=url;a.download='danyeo-recovery-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const a=document.createElement('a');a.href=url;a.download='danyeo-'+side+'-'+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function accessBasis(key,value){
     try{
@@ -181,7 +181,10 @@
     if(s.basis?.revision===s.cache.base) return s.basis.text;
     if(typeof s.cache.basis==='string') return s.cache.basis;
     const prior=await accessBasis(s.key+':revision:'+s.cache.base)||await accessBasis(s.key);
-    return prior?.revision===s.cache.base?prior.text:null;
+    if(prior?.revision===s.cache.base)return prior.text;
+    // Only a clean checkpoint of the exact ancestor can stand in for a missing merge base.
+    const clean=(await history(s.key)||[]).find(r=>!r.dirty&&r.base===s.cache.base&&validCache(r));
+    return clean?.serialized??null;
   }
   function status(){
     const s=session,online=navigator.onLine,failedLocally=!!s?.ready&&app.localSaved?.()===false;
@@ -201,15 +204,32 @@
     }else if(listState==='error'){badge='연결 실패';tone='error';message=loadError||'여행을 불러오지 못했어요.';}
     else if(listState==='loading'){badge='여행 불러오는 중';tone='pending';message='서버에서 여행 목록을 확인하고 있어요.';}
     else if(config.privateHome){badge='로그인 필요';message='부부 전용 여행입니다. 관리자 계정으로 로그인해 주세요.';}else{badge='공개 여행';message='서버에서 공개 여행을 확인했어요.';}
+    if(s?.deferred&&!s.conflict&&!s.tabConflict&&!failedLocally&&!s.saveError&&online){
+      badge='변경 반영 대기';tone='pending';
+      message='다른 기기에서 수정했어요. 입력을 마치거나 창을 닫으면 변경을 합쳐요.';
+    }
+    if(s?.conflict&&!s.tabConflict)message='겹친 변경 '+s.conflict.entries.length+'건을 확인해 주세요. 이 기기의 변경은 아직 서버에 반영되지 않았어요.';
     if(s?.error&&!s.tabConflict&&!s.saveError&&!failedLocally) message=s.error;
     return {authenticated:!!s,authPending:!authResolved&&!s&&publicPhase!=='error',ready:!!s?.ready,listState,loadError,hasCache:!!s?.ready||publicLoaded,localSaved:!!s?.cache&&!failedLocally,dirty:!!s?.cache?.dirty,
       canCreate:!!s?.ready&&listState==='ready'&&!s.tabConflict,canImport:!!s?.ready&&listState==='ready'&&!s.tabConflict,
-      lastSync:s?.lastSync||'',backupOK:s?.backupOK,user:s?.user?.email||'',message,badge,tone,readOnly:!s||!s.ready};
+      revision:s?.ready&&!s.cache?.dirty&&!s.conflict&&!s.tabConflict&&listState==='ready'&&s.cache?.base===s.verifiedRevision?s.verifiedRevision||'':'',
+      conflicts:s?.conflict?.entries?.length||0,waiting:!!s?.deferred,lastSync:s?.lastSync||'',backupOK:s?.backupOK,user:s?.user?.email||'',message,badge,tone,readOnly:!s||!s.ready};
+  }
+  function syncInfo(ui){
+    const time=ui.lastSync?new Date(ui.lastSync).toLocaleString('ko-KR'):'확인 전';
+    const label=ui.revision?'공용 저장본 '+ui.revision.slice(0,10).toUpperCase():ui.dirty||ui.conflicts?'아직 합쳐지지 않은 변경이 있어요':'공용 저장본 확인 대기';
+    return `<strong>${esc(label)}</strong><small>마지막 서버 확인 ${esc(time)}</small><small>두 기기의 공용 저장본 번호가 같으면 같은 서버 버전을 확인한 상태예요.</small>`;
+  }
+  function notice(){
+    const ui=status();
+    if(!ui.conflicts||session?.tabConflict||!ui.ready)return '';
+    return `<section class="dy-sync-alert" role="status"><div><strong>겹친 변경 ${ui.conflicts}건</strong><small>이 기기의 수정이 아직 공유되지 않았어요.</small></div><button class="btn" type="button" data-sync-action="resolve">비교하기</button></section>`;
   }
   function update(render=false){
     const ui=status();
     for(const node of document.querySelectorAll('[data-sync-status]')) node.textContent=ui.message;
     for(const node of document.querySelectorAll('[data-sync-badge]')) app.updateSyncBadge(node);
+    for(const node of document.querySelectorAll('[data-pair-info]')) node.innerHTML=syncInfo(ui);
     if(render) app.rerender();
   }
   function settings(){
@@ -219,9 +239,11 @@
     return `<section class="panel sync-panel"><h2 class="heading">공용 여행 데이터</h2>
       <p class="hint" data-sync-status role="status">${esc(ui.message)}</p>${s?.saveError&&s.cache?.dirty?`<p class="form-error">서버 저장 오류: ${esc(s.saveErrorCode||'unknown')} · 미동기화 변경을 보호하고 있어요. 백업 후 다시 동기화해 주세요.</p>`:''}
       ${!configured?'<p>Firebase 웹 앱을 연결하면 모든 방문자가 같은 최신 여행을 볼 수 있어요.</p>':
-        s?`<p><strong>관리자 인증 완료</strong></p><p class="hint">마지막 서버 확인: ${esc(s.lastSync?new Date(s.lastSync).toLocaleString('ko-KR'):'아직 확인되지 않음')} · 복구 기록: ${s.backupOK===true?'보관됨':s.backupOK===false?'보관 실패':'확인 중'}</p><div class="flexgap">
-          ${s.conflict?button('resolve','겹치는 항목 확인'):''}${s.tabConflict?'<button class="btn ghost" type="button" data-sync-action="reload">최신 기기 저장본 다시 열기</button>':''}${ui.listState==='error'||ui.listState==='loading'?button('retry','다시 연결'):s.cache?.dirty&&!s.conflict&&!s.tabConflict?button('retry','다시 동기화'):''}${data?button('import','이 브라우저의 여행 가져오기'):''}
-          ${s.ready?button('backup','현재 데이터 백업')+button('recover','복구 기록 확인'):''}${button('sign-out','로그아웃')}</div>`:
+        s?`<div class="dy-pair-info" data-pair-info>${syncInfo(ui)}</div>
+          <p class="hint">관리자 인증 완료 · 기기 복구 기록 ${s.backupOK===true?'보관됨':s.backupOK===false?'보관 실패':'확인 중'}</p><div class="flexgap">
+          ${s.conflict&&!s.tabConflict?`<button type="button" class="btn" data-sync-action="resolve">겹치는 항목 확인 · ${ui.conflicts}건</button>`:''}${ui.listState==='ready'&&!s.cache?.dirty&&s.ready?button('check','지금 동기화'):''}${s.tabConflict?'<button class="btn ghost" type="button" data-sync-action="reload">최신 기기 저장본 다시 열기</button>':''}${ui.listState==='error'||ui.listState==='loading'?button('retry','다시 연결'):s.cache?.dirty&&!s.conflict&&!s.tabConflict?button('retry','다시 동기화'):''}${data?button('import','이 브라우저의 여행 가져오기'):''}
+          ${s.ready?button('backup','현재 데이터 백업')+button('recover','복구 기록 확인'):''}
+          ${s.ready&&!s.tabConflict?'<button type="button" class="btn ghost" data-sync-action="pair-open">통합본 적용</button><input type="file" hidden id="pair-file" accept=".json,application/json">':''}${button('sign-out','로그아웃')}</div>`:
           `<p>로그인 화면에서 관리자 인증을 완료해 주세요.</p>${ui.listState==='error'?button('retry','다시 연결'):''}`}
     </section>`;
   }
@@ -320,6 +342,10 @@
   async function receive(s,m){
     if(s!==session||s.tabConflict) return;
     if(s.loading||s.saving){s.refresh=true;return;}
+    if(s.conflict&&s.conflict.m.revision===m.revision&&s.conflict.archiveRecord?.local.serialized===s.cache?.serialized){
+      s.serverPhase='ready';s.lastSync=new Date().toISOString();s.deferred=false;update();return;
+    }
+    s.deferred=false;
     if(s.ready&&s.serverPhase==='ready'&&s.verifiedRevision===m.revision&&s.cache.base===m.revision&&!s.conflict){
       s.shares=m.shares;s.lastSync=new Date().toISOString();s.loadError='';
       if(m.revision&&m.audience!=='companion-v1'&&!s.cache.dirty){cache(s,{...s.cache,dirty:true});}
@@ -327,7 +353,7 @@
       update();return;
     }
     s.serverPhase='loading';update();
-    if((app.syncEditing?.()??app.editing())){s.deferred=true;return;}
+    if((app.syncEditing?.()??app.editing())){s.deferred=true;update();resumeAfterEdit();return;}
     s.loading=true;
     try{
       const text=await loadRemote(s,m);
@@ -338,7 +364,7 @@
         s.refresh=true;return;
       }
       s.incompleteReads=0;
-      if((app.syncEditing?.()??app.editing())){s.deferred=true;return;}
+      if((app.syncEditing?.()??app.editing())){s.deferred=true;update();resumeAfterEdit();return;}
       const remote=JSON.parse(text);
       if(!app.validateSnapshot(remote)) throw new Error('서버 여행 데이터 형식을 확인해 주세요.');
       // A missing manifest is not permission to discard an established local server revision.
@@ -346,7 +372,7 @@
       if(s.cache?.dirty){
         const base=m.revision===s.cache.base?text:await baseText(s);
         if(s!==session) return;
-        if((app.syncEditing?.()??app.editing())){s.deferred=true;return;}
+        if((app.syncEditing?.()??app.editing())){s.deferred=true;update();resumeAfterEdit();return;}
         const local=JSON.parse(s.cache.serialized);
         const ancestor=base?JSON.parse(base):null;
         // There is no intentional whole-trip deletion flow. A stale/empty draft must never delete server trips.
@@ -360,7 +386,7 @@
           // Automatic decisions are silent only after both original drafts are durable.
           const archived=await archiveConflict(s,pending);
           if(s!==session)return;
-          if(s.cache!==draft||(app.syncEditing?.()??app.editing())){s.deferred=true;return;}
+          if(s.cache!==draft||(app.syncEditing?.()??app.editing())){s.deferred=true;update();resumeAfterEdit();return;}
           if(!archived){s.serverPhase='error';s.loadError='복구 기록을 저장하지 못해 자동 병합을 보류했어요. 기기 저장본을 백업해 주세요.';return;}
           s.conflict=null;
         }
@@ -381,15 +407,47 @@
     }
   }
   async function refresh(s=session){
-    if(!s||s!==session||s.loading||s.saving||s.refreshing||s.tabConflict) return;
+    if(!s||s!==session||s.tabConflict)return;
+    if(s.loading||s.saving||s.refreshing){s.refresh=true;return;}
     s.refreshing=true;
     try{
       const snapshot=await serverRead(manifest(s));
       if(s!==session) return;
       await receive(s,metadata(snapshot));
     }catch(error){if(s===session){s.serverPhase='error';s.loadError=error.code==='permission-denied'?'Firestore 조회 권한을 확인해 주세요.':'클라우드에 연결하지 못했어요. 다시 연결해 주세요.';update(true);}}
-    finally{s.refreshing=false;}
+    finally{
+      s.refreshing=false;
+      if(s===session&&s.refresh&&!s.loading&&!s.saving){s.refresh=false;setTimeout(()=>refresh(s),100);}
+    }
   }
+  function resumeAfterEdit(){
+    const s=session;
+    if(!s?.deferred||s.tabConflict||s.resumeTimer||!navigator.onLine)return;
+    s.resumeTimer=setTimeout(()=>{
+      s.resumeTimer=null;
+      if(s!==session||!s.deferred||s.loading||s.saving||s.refreshing||s.tabConflict||!navigator.onLine)return;
+      if(app.syncEditing?.()??app.editing())return;
+      s.deferred=false;void refresh(s);
+    },100);
+  }
+  document.addEventListener('focusout',resumeAfterEdit);
+  document.addEventListener('close',resumeAfterEdit,true);
+  // Recheck suspended tabs on return. No continuous polling of the database.
+  function onReturn(){
+    const s=session;
+    if(!s?.ready||s.tabConflict||s.permissionDenied||document.hidden||!navigator.onLine||s.returnTimer)return;
+    s.returnTimer=setTimeout(()=>{
+      s.returnTimer=null;
+      if(s!==session||document.hidden||!navigator.onLine||s.tabConflict)return;
+      if(s.listenerFailed)watchAdmin(s);
+      if(!s.refocusAt||Date.now()-s.refocusAt>5000){
+        s.refocusAt=Date.now();void refresh(s);
+      }
+    },180);
+  }
+  document.addEventListener('visibilitychange',onReturn);
+  window.addEventListener('pageshow',onReturn);
+  window.addEventListener('focus',onReturn);
   function projection(id,prefs,allowEmpty=false){
     const result=app.exportSchedule(id,prefs.date,prefs);
     if(!result||!result.days.length&&!allowEmpty) return null;
@@ -593,9 +651,9 @@
   }
   function showConflicts(s){
     const c=s.conflict;
-    const body=c.entries.map((entry,index)=>`<fieldset><legend>${esc(entry.topic)}</legend>
+    const body=c.entries.map((entry,index)=>`<fieldset><legend>${index+1}. ${esc(entry.topic)}</legend>
       <label><input type="radio" name="conflict-${index}" value="local" required><span><strong>이 기기</strong><small>${esc(entry.local)}</small></span></label>
-      <label><input type="radio" name="conflict-${index}" value="remote" required><span><strong>다른 기기</strong><small>${esc(entry.remote)}</small></span></label>
+      <label><input type="radio" name="conflict-${index}" value="remote" required><span><strong>공용 서버</strong><small>${esc(entry.remote)}</small></span></label>
     </fieldset>`).join('');
     let dialog=document.getElementById('sync-dialog');
     if(!dialog){
@@ -605,21 +663,27 @@
     }
     dialog.setAttribute('aria-labelledby','sync-dialog-title');
     dialog.innerHTML=`<form>
-      <h2 id="sync-dialog-title">겹치는 변경 확인</h2>
-      <p class="hint">이 항목에 남길 내용을 선택해 주세요. 겹치지 않는 변경은 모두 유지돼요. 양쪽 원본도 복구 기록에 별도로 보관해요.</p>
+      <h2 id="sync-dialog-title">겹치는 변경 ${c.entries.length}건</h2>
+      <p class="hint">항목마다 남길 내용을 하나씩 골라 주세요. 서로 다른 곳에 입력한 내용은 합치고 두 원본은 이 기기의 복구 기록에 보관해요.</p>
       <div class="flexgap"><button class="btn ghost" type="button" data-conflict-backup="local">이 기기 원본 백업</button><button class="btn ghost" type="button" data-conflict-backup="remote">서버 원본 백업</button></div>
       <div class="sync-conflict-list">${body}</div>
+      <div class="dy-sync-footer"><strong data-choice-count>0 / ${c.entries.length} 선택</strong>
       <p class="hint" data-conflict-note role="status"></p>
       <div class="flexgap"><button class="btn ghost" type="button" data-conflict-close>취소</button>
-      <button class="btn" type="submit">선택한 내용 저장</button></div>
+      <button class="btn" type="submit">선택한 내용 저장</button></div></div>
     </form>`;
     const form=dialog.querySelector('form');
     const button=document.querySelector('[data-sync-action=resolve]');
-    dialog.onclose=()=>button?.focus({preventScroll:true});
-    dialog.onclick=event=>{if(event.target.closest('[data-conflict-close]')) dialog.close();const side=event.target.closest('[data-conflict-backup]')?.dataset.conflictBackup;if(side&&s===session&&s.conflict===c)downloadCheckpoint(side==='local'?s.cache:{serialized:c.text});};
+    form.onchange=()=>{
+      const count=form.querySelectorAll('input[type=radio]:checked').length;
+      form.querySelector('[data-choice-count]').textContent=count+' / '+c.entries.length+' 선택';
+    };
+    dialog.onclose=()=>{button?.focus({preventScroll:true});resumeAfterEdit();};
+    dialog.onclick=event=>{if(event.target.closest('[data-conflict-close]')) dialog.close();const side=event.target.closest('[data-conflict-backup]')?.dataset.conflictBackup;if(side&&s===session&&s.conflict===c)downloadCheckpoint(side==='local'?s.cache:{serialized:c.text},side==='local'?'device':'server');};
     form.onsubmit=async event=>{
       event.preventDefault();
       const note=form.querySelector('[data-conflict-note]');
+      if(s.tabConflict||!navigator.onLine){note.textContent='연결 상태와 다른 탭의 변경을 확인한 뒤 다시 시도해 주세요.';return;}
       if(s!==session||s.conflict!==c){note.textContent='겹치는 항목이 바뀌었어요. 창을 닫고 다시 확인해 주세요.';return;}
       const input=new FormData(form);
       const choices=Object.fromEntries(c.entries.map((entry,index)=>[entry.id,input.get('conflict-'+index)]));
@@ -627,10 +691,18 @@
         const draft=s.cache;
         const result=window.DanyeoMerge.merge(c.ancestor,retainTrips(JSON.parse(draft.serialized),c.remote),c.remote,choices,{remoteWins:true});
         if(result.conflicts.length){note.textContent='남길 내용을 고르거나, 창을 닫고 다시 확인해 주세요.';return;}
+        const latest=metadata(await serverRead(manifest(s)));
+        if(!dialog.open||s!==session||s.conflict!==c||s.cache!==draft||s.tabConflict)return;
+        if(latest.revision!==c.m.revision){
+          s.deferred=true;update();
+          note.textContent='확인 중 서버 내용이 바뀌었어요. 창을 닫으면 최신 내용과 다시 비교해요.';return;
+        }
         const durable=await archiveConflict(s,c);
         if(!durable){note.textContent='양쪽 원본을 기기에 보관할 수 없어요. 원본을 백업하고 저장 공간을 확인해 주세요.';return;}
-        if(s!==session||s.conflict!==c||s.cache!==draft){note.textContent='변경 내용이 바뀌었어요. 다시 확인해 주세요.';return;}
-        applyRemote(s,c.m,c.text,retainTrips(result.data,c.remote),true);
+        if(!dialog.open||s.tabConflict||s!==session||s.conflict!==c||s.cache!==draft){note.textContent='변경 내용이 바뀌었어요. 다시 확인해 주세요.';return;}
+        const merged=retainTrips(result.data,c.remote);
+        const matched=JSON.stringify({...merged,savedAt:c.remote.savedAt})===JSON.stringify(c.remote);
+        applyRemote(s,c.m,c.text,matched?c.remote:merged,!matched);
         dialog.close();
         update(true);
       }catch{note.textContent='선택한 내용을 저장하지 못했어요. 이 기기의 저장 공간을 확인해 주세요.';}
@@ -649,6 +721,59 @@
     }
     return startup;
   }
+  // Explicit pair recovery. Never accept a full account replacement or a changed input.
+  async function pairDigest(data){
+    const bytes=utf8.encode(JSON.stringify({...data,savedAt:null}));
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  async function applyPair(file){
+    const s=session;
+    if(!s?.ready||s.tabConflict||s.saving||s.loading||s.permissionDenied||!navigator.onLine||!app.localSaved())throw new Error('저장과 연결 상태를 먼저 확인해 주세요.');
+    const draft=s.cache,conflict=s.conflict;
+    const unchanged=()=>session===s&&s.cache===draft&&s.conflict===conflict&&!s.tabConflict&&!s.saving&&!s.loading&&navigator.onLine;
+    const fileData=JSON.parse(await file.text());
+    const spec=fileData?.pairImport;
+    if(spec?.version!==1||typeof spec.tripId!=='string'||!app.validateSnapshot(fileData))throw new Error('지정된 통합 JSON 파일을 선택해 주세요.');
+    delete fileData.pairImport;
+    const target=fileData.trips.find(t=>t.id===spec.tripId);
+    if(!target||await pairDigest(fileData)!==spec.result)throw new Error('통합 파일이 변경됐어요. 원본 파일을 선택해 주세요.');
+    const meta=metadata(await serverRead(manifest(s)));
+    const text=await loadRemote(s,meta);
+    if(!text||!unchanged())throw new Error('확인 중 원본이 바뀌었어요. 다시 시도해 주세요.');
+    const remote=JSON.parse(text),local=JSON.parse(draft.serialized);
+    const [serverId,localId]=await Promise.all([pairDigest(remote),pairDigest(local)]);
+    if(serverId===spec.result&&localId===spec.result&&!draft.dirty)return '이미 같은 통합본을 사용하고 있어요.';
+    if(serverId!==spec.base&&serverId!==spec.result)throw new Error('백업 뒤 공용 데이터가 달라졌어요. 덮어쓰지 않았어요. 최신 공용본을 백업해 다시 비교해 주세요.');
+    if(![spec.source,spec.base,spec.result].includes(localId))throw new Error('이 기기에 다른 변경이 있어요. 적용을 멈췄어요. 현재 데이터 백업을 먼저 받아 주세요.');
+    const combined=structuredClone(remote),trip=combined.trips.find(t=>t.id===target.id);
+    if(!trip||trip.start!==target.start||trip.end!==target.end||!Array.isArray(target.itinerary))throw new Error('여행과 기간이 다릅니다.');
+    trip.itinerary=target.itinerary;trip.scheduleDays=target.scheduleDays;
+    if(await pairDigest(combined)!==spec.result||!app.validateSnapshot(combined))throw new Error('일정 이외의 내용이 달라 적용하지 않았어요.');
+    if(!unchanged())throw new Error('기기 저장본이 바뀌었어요. 다시 확인해 주세요.');
+    const msg=trip.title+'\n공용 일정 '+remote.trips.find(t=>t.id===trip.id).itinerary.length+'건 → 통합 일정 '+trip.itinerary.length+'건\n공용 장소보관함 '+trip.places.length+'곳과 나머지 여행을 유지해요.\n두 원본을 이 기기에 보관한 뒤 적용할까요?';
+    if(!confirm(msg))return '';
+    const archive=makeArchive(s,'sync-conflict',draft,{serialized:text,base:meta.revision,dirty:false});
+    if(!await persistArchive(archive))throw new Error('원본을 보관할 수 없어 중단했어요. 저장 공간을 확인해 주세요.');
+    const check=metadata(await serverRead(manifest(s)));
+    if(check.revision!==meta.revision||!unchanged())throw new Error('확인 중 새 변경이 생겨 중단했어요. 다시 확인해 주세요.');
+    const dirty=serverId!==spec.result;
+    if(dirty)combined.savedAt=new Date().toISOString();
+    s.deferred=false;
+    applyRemote(s,meta,text,combined,dirty);
+    update(true);
+    if(dirty)await flush(s);
+    if(s===session&&s.cache.dirty)return '기기에 적용했지만 서버 반영은 아직 완료되지 않았어요. 설정에서 동기화 상태를 확인해 주세요.';
+    return '통합본을 적용했어요. 다른 기기에서도 공용 저장본 번호를 확인해 주세요.';
+  }
+  document.addEventListener('change',async event=>{
+    if(event.target?.id!=='pair-file'||!event.target.files?.[0]||userChoices.has('pair-apply'))return;
+    const file=event.target.files[0];event.target.value='';
+    userChoices.add('pair-apply');
+    try{const note=await applyPair(file);if(note)alert(note);}
+    catch(err){alert(err instanceof SyntaxError?'JSON 형식을 확인해 주세요.':err.message||'연결을 확인한 뒤 다시 시도해 주세요.');}
+    finally{userChoices.delete('pair-apply');}
+  });
   async function retryConnection(){
     await ensureStartup();
     if(!configured||publicToken) return;
@@ -672,6 +797,7 @@
     try{
       await ensureStartup();
       const s=session;
+      if(action==='pair-open'&&s?.ready&&!s.tabConflict){document.getElementById('pair-file')?.click();return;}
       if(action==='sign-in'){
         return;
       }
@@ -681,6 +807,10 @@
         await services.authApi.signOut(services.auth);
       }
       if(action==='retry') await retryConnection();
+      if(action==='check'&&s?.ready&&!s.tabConflict){
+        if(s.listenerFailed)watchAdmin(s);
+        await refresh(s);
+      }
       if(action==='reload'&&s?.tabConflict){if(s.rejectedArchive&&!s.rejectedDurable){s.error='아직 충돌 원본을 보관하지 못했어요. 복구 기록 또는 원본 백업을 먼저 확인해 주세요.';update(true);return;}location.reload();}
       if(action==='backup'&&s?.ready) downloadCheckpoint(s.cache);
       if(action==='recover'&&s?.ready){
@@ -692,7 +822,7 @@
         if(!rows.length){s.error='보관된 복구 기록이 없어요.';update(true);return;}
         let dialog=document.getElementById('recovery-dialog');
         if(!dialog){dialog=document.createElement('dialog');dialog.id='recovery-dialog';dialog.className='danyeo-dialog danyeo-sheet';document.body.append(dialog);}
-        dialog.innerHTML=`<h2>복구 기록</h2><p class="hint">충돌 양쪽 원본과 이전 저장본을 확인하거나 백업할 수 있어요. 복원은 변경 비교 후 선택한 여행만 적용해요.</p><div class="sync-recovery-list">${rows.map((r,i)=>`<div class="sync-recovery-row"><strong>${esc(r.label)}</strong><small>${esc(r.at?new Date(r.at).toLocaleString('ko-KR'):'이전 기록')}</small><div class="flexgap"><button class="btn ghost" data-recovery-index="${i}">백업</button><button class="btn ghost" data-recovery-preview="${i}">복원 검토</button></div></div>`).join('')}</div><button class="btn ghost" data-recovery-close>닫기</button>`;
+        dialog.innerHTML=`<h2>이 기기의 복구 기록</h2><p class="hint">복구 기록은 기기마다 달라요. 현재 공유 상태는 설정에서 공용 저장본 번호로 확인해 주세요.</p><p class="hint">충돌 양쪽 원본과 이전 저장본을 확인하거나 백업할 수 있어요. 복원은 변경 비교 후 선택한 여행만 적용해요.</p><div class="sync-recovery-list">${rows.map((r,i)=>`<div class="sync-recovery-row"><strong>${esc(r.label)}</strong><small>${esc(r.at?new Date(r.at).toLocaleString('ko-KR'):'이전 기록')}</small><div class="flexgap"><button class="btn ghost" data-recovery-index="${i}">백업</button><button class="btn ghost" data-recovery-preview="${i}">복원 검토</button></div></div>`).join('')}</div><button class="btn ghost" data-recovery-close>닫기</button>`;
         dialog.onclick=e=>{if(e.target.closest('[data-recovery-close]'))dialog.close();const b=e.target.closest('[data-recovery-index]');if(b&&s===session)downloadCheckpoint(rows[Number(b.dataset.recoveryIndex)].record);const preview=e.target.closest('[data-recovery-preview]');if(preview&&s===session){const r=rows[Number(preview.dataset.recoveryPreview)].record;dialog.close();app.previewBackup(JSON.parse(r.serialized));}};
         dialog.showModal();
       }
@@ -749,7 +879,7 @@
     s.error='다른 탭에서 여행을 변경했어요. 현재 탭의 변경은 복구 기록에서 확인하거나 백업 후 다시 열어 주세요.';update(true);
   });
   window.addEventListener('offline',()=>update(true));
-  window.DanyeoCloud={status,settings,save,link,archiveRestore,viewScope:()=>session?.ready?session.key:null,
+  window.DanyeoCloud={status,settings,notice,resumeAfterEdit,save,link,archiveRestore,viewScope:()=>session?.ready?session.key:null,
     publish:(id,prefs)=>write(session,{id,prefs}),revoke:id=>write(session,{id,remove:true})};
   if(!publicToken) update(true);
 })();
