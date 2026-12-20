@@ -1047,17 +1047,34 @@ function settingsPage() {
   const startAnimation = splashEnabled();
   const field = (key,label,choices,value) => `<label class="settings-field"><span>${label}</span><select name="${key}">${choices.map(([id,name])=>`<option value="${id}" ${id===value?'selected':''}>${name}</option>`).join('')}</select></label>`;
   if(companionPreview) return '<h1 class="h1">동행자 화면 미리보기</h1>';
-  return `<div class="intro"><div><h1 class="h1">설정</h1><p class="hint">DANYEO V5.15.1</p></div></div><div class="v556-settings"><h2 class="v556-section-label">계정 및 동기화</h2>${window.DanyeoCloud?.settings()||''}<h2 class="v556-section-label">일반 설정</h2><form id="settings-form" class="settings-stack">
-    <section class="panel"><h2 class="heading">화면 표시</h2>
+  const ui=window.DanyeoCloud?.status();
+  const deleted=state.trips.filter(t=>t.deletedAt);
+  return `<div class="v556-settings prefs">
+    <header class="prefs-title"><h1 class="h1">설정</h1><small>V5.15.2</small></header>
+    ${window.DanyeoCloud?.settings()||''}
+    ${cloudReadOnly?'':`<section class="panel prefs-files">
+      <div class="prefs-row"><div><h2 class="heading">여행 데이터</h2><p class="hint">통합본이나 백업 파일을 선택한 뒤 내용을 확인해 주세요.</p></div>
+      <button class="btn" type="button" data-act="restore"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>JSON 불러오기</button></div>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      <p id="backup-feedback" class="hint" role="status"></p>
+      <details id="pref-files"><summary>백업 및 복구</summary>
+      ${ui?.ready?`<p class="hint">이 기기에 저장된 여행과 첨부 이미지를 포함합니다. 백업은 안전한 곳에 보관해 주세요.</p>
+        <div class="flexgap"><button type="button" class="btn ghost" data-sync-action="backup">백업 다운로드</button><button type="button" class="btn ghost" data-sync-action="recover">이 기기 복구 기록</button></div>`:`<label class="entry-backup-choice"><input type="checkbox" id="entry-backup-images"> 입국 준비 이미지 포함</label><button class="btn ghost" type="button" data-act="export">백업 다운로드</button>`}
+      ${deleted.length?`<h3>삭제한 여행 · ${deleted.length}</h3>${deleted.map(t=>`<div class="info-row"><span>${E(t.title)}</span><button class="btn ghost" type="button" data-act="restore-deleted-trip" data-id="${E(t.id)}">복원</button></div>`).join('')}`:''}
+      </details></section>
+    <form id="settings-form" class="panel prefs-view">
+      <h2 class="heading">화면 표시</h2>
       ${field('dateStyle','날짜 형식',[['short','12/30(수)'],['iso','2026.12.30']],dateStyle)}
       ${field('timeStyle','시간 형식',[['24','14:30'],['12','오후 2:30']],timeStyle)}
-      <div class="settings-field">
-        <div><span id="splash-setting-label">시작 애니메이션</span><p class="hint" id="splash-setting-hint">이 브라우저에서 사이트를 열 때 표시해요.</p></div>
+      <div class="settings-field"><div><span id="splash-setting-label">시작 애니메이션</span><small id="splash-setting-hint">이 브라우저에만 적용</small></div>
         <button type="button" class="btn ${startAnimation?'soft':'ghost'}" data-act="toggle-splash" aria-pressed="${startAnimation}" aria-labelledby="splash-setting-label" aria-describedby="splash-setting-hint">${startAnimation?'켜짐':'꺼짐'}</button>
       </div>
-      <button class="btn" type="submit">저장</button><p id="settings-save-error" class="form-error" role="alert"></p></section>
-    <section class="panel"><h2 class="heading">저장 정보</h2><p>${storageFailed?'브라우저 저장을 사용할 수 없어요. 변경 내용을 백업으로 내려받을 수 있어요.':window.DanyeoCloud?.status().ready?'이 계정의 여행을 클라우드와 동기화해요.':'변경 사항은 현재 브라우저에 저장돼요.'}</p><p class="muted">마지막 서버 확인 ${window.DanyeoCloud?.status().lastSync?E(new Date(window.DanyeoCloud.status().lastSync).toLocaleString('ko-KR')):'기록 없음'}</p><p class="muted">마지막 변경 ${state.savedAt && Number.isFinite(Date.parse(state.savedAt)) ? E(new Date(state.savedAt).toLocaleString('ko-KR')) : '기록 없음'}</p></section>
-    <details class="panel v52-advanced"><summary>데이터 관리</summary><p class="hint">여행, 일정, 예약 메모, 준비물과 설정을 백업하거나 복원해요.</p><label class="entry-backup-choice"><input type="checkbox" id="entry-backup-images"> 입국 준비 이미지도 백업에 포함</label><div class="flexgap"><button class="btn ghost" type="button" data-act="export">백업 내보내기</button><button class="btn ghost" type="button" data-act="restore">백업에서 복원</button></div><input id="backup-file" type="file" accept=".json,application/json" hidden><p class="hint" id="backup-feedback" role="status"></p></details>${cloudReadOnly?'':`<details class="panel"><summary>삭제한 여행</summary>${state.trips.filter(t=>t.deletedAt).map(t=>`<div class="info-row"><span>${E(t.title)}</span><button class="btn ghost" type="button" data-act="restore-deleted-trip" data-id="${E(t.id)}">복원</button></div>`).join('')||'<p class="hint">삭제한 여행이 없어요.</p>'}</details>`}</form>${cloudReadOnly?'':`<h2 class="v556-section-label">공유</h2>${window.DANYEO_FIREBASE_CONFIG?.privateHome?'<p class="hint">전체일정 탭에서 여행별 열람 링크를 공유해 주세요.</p>':`<details class="v556-settings-disclosure"><summary>동행자 공개 설정</summary>${companionSettings()}</details>`}<h2 class="v556-section-label">고급 설정</h2><p class="hint">지도 연결과 같은 기술 설정은 문제가 있을 때만 확인해도 돼요.</p><details class="v556-settings-disclosure v510-advanced-settings"><summary>Google 지도 연결 <small>${window.DanyeoPlaces?.configured?.()?'연결됨':'확인 필요'}</small></summary>${window.DanyeoPlaces?.settings()||''}</details>`}</div>`;
+      <p id="settings-save-error" class="form-error" role="alert"></p>
+    </form>
+    ${window.DANYEO_FIREBASE_CONFIG?.privateHome?'':`<details id="pref-share" class="v556-settings-disclosure"><summary>동행자 공개 설정</summary>${companionSettings()}</details>`}
+    <details id="pref-maps" class="v556-settings-disclosure v510-advanced-settings"><summary>Google 지도 연결 <small>${window.DanyeoPlaces?.configured?.()?'연결됨':'확인 필요'}</small></summary>${window.DanyeoPlaces?.settings()||''}</details>`}
+    ${ui?.authenticated?'<button class="prefs-out" type="button" data-sync-action="sign-out">로그아웃</button>':''}
+  </div>`;
 }
 // Compare a backup against the exact currently displayed snapshot. Missing trips never imply deletion.
 const restoreFieldNames={title:'여행 이름',country:'국가',cities:'도시',start:'시작 시간/날짜',end:'종료 시간/날짜',people:'인원',itinerary:'일정',places:'장소',flights:'항공',hotels:'숙박',flightGroups:'항공 그룹',staySegments:'숙박 그룹',extras:'비용',tasks:'할 일',packing:'준비물',entryPrep:'입국 준비',name:'이름',memo:'메모',durationMinutes:'체류시간(분)',travelMinutes:'이동시간(분)',date:'날짜',total:'전체 금액',per:'1인 금액',selected:'선택',done:'완료',fixed:'고정 일정',scheduleDays:'하루 시작 시간',images:'첨부 이미지',dateStyle:'날짜 표시',timeStyle:'시간 표시'};
@@ -1110,7 +1127,7 @@ function previewBackup(source){
   if(cloudReadOnly) return;
   const backup=normalizeState(structuredClone(source));
   if(!backup) throw new Error('지원하는 여행 백업 파일이 아니에요.');
-  if(backup.pairImport)throw new Error('이 파일은 설정의 공용 여행 데이터에서 통합본 적용을 눌러 열어 주세요.');
+  if(backup.pairImport)throw new Error('설정에서 JSON 불러오기를 눌러 통합본을 선택해 주세요.');
   backup.trips.forEach(initTrip);preserveEntryImages(backup);
   const baseline=JSON.stringify(state),currentSnapshot=JSON.parse(baseline),account=window.DanyeoCloud?.status().user||'';
   const plan=backupRestorePlan(currentSnapshot,backup);
@@ -1156,9 +1173,22 @@ function previewBackup(source){
 }
 async function restoreBackup(file) {
   if(!file||cloudReadOnly) return;
-  const notice=document.getElementById('backup-feedback');
-  try{const data=JSON.parse(await file.text());previewBackup(data);}
-  catch(error){if(notice?.isConnected) notice.textContent=error instanceof SyntaxError?'읽을 수 없는 JSON 파일이에요.':error.message;}
+  const feedback=(message,error=false)=>{
+    const node=document.getElementById('backup-feedback');
+    if(node){node.textContent=message;node.classList.toggle('form-error',error);}
+    else if(message)toast(message,error?'error':'success');
+  };
+  try{
+    feedback('파일을 확인하고 있어요.');
+    const data=JSON.parse(await file.text());
+    if(data?.pairImport){
+      if(!window.DanyeoCloud?.importPair)throw new Error('통합본은 로그인한 사이트에서 열어 주세요.');
+      feedback(await window.DanyeoCloud.importPair(file)||'적용을 취소했어요.');
+    }else{
+      if(window.DanyeoCloud?.status().conflicts)throw new Error('일반 백업을 복원하려면 겹치는 항목을 먼저 확인해 주세요.');
+      feedback('');previewBackup(data);
+    }
+  }catch(error){feedback(error instanceof SyntaxError?'읽을 수 없는 JSON 파일이에요.':error.message,true);}
 }
 function outsideItinerary(t,start=t?.start,end=t?.end) {
   return (t?.itinerary||[]).filter(item=>item.date<start||item.date>end);
@@ -2295,7 +2325,9 @@ function render(){
     : page==='stage' ? journeyEmpty()
     : page==='detail'&&trip() ? (trip().status==='wishlist'?wishDetail(trip()):detail()) : home();
   document.getElementById('root').classList.toggle('cloud-readonly',cloudReadOnly);
+  const prefOpen=page==='settings'?[...document.querySelectorAll('.prefs details[open][id]')].map(el=>el.id):[];
   document.getElementById('root').innerHTML=shell(body);
+  for(const id of prefOpen){const el=document.getElementById(id);if(el)el.open=true;}
   if(rootBefore?.dataset)rootBefore.dataset.renderKey=renderKey;
   if(restoreY!==null&&Number.isFinite(restoreY))window.scrollTo?.(0,restoreY);
   document.querySelectorAll('[data-sync-badge]').forEach(updateSyncBadge);
@@ -6686,7 +6718,7 @@ case'plan-open-library':
   document.getElementById('place-search')?.focus({preventScroll:true});
   return;
 case'home':homeNav='home';statusFilter='planning';settingsFromTrip=false;travelQuery='';page='home';modal=null;window.scrollTo(0,0);break;
-case'existing-travel':if(cloudReadOnly||!travelListStatus().canImport) return;settingsAction();render();(document.querySelector('[data-sync-action=import]')||document.querySelector('[data-act=restore]'))?.focus({preventScroll:false});return;
+case'existing-travel':if(cloudReadOnly||!travelListStatus().canImport) return;settingsAction();render();if(document.querySelector('[data-sync-action=import]'))document.getElementById('pref-connection').open=true;(document.querySelector('[data-sync-action=import]')||document.querySelector('[data-act=restore]'))?.focus({preventScroll:false});return;
 case'settings':settingsAction();break;
 case'toggle-splash':if(trigger) toggleSplashPreference(trigger);return;
 case'calendar':
@@ -7420,6 +7452,12 @@ if(el.id==='planner-fixed'){
   if(modal?.after) refreshInsertionBudget();
   return;
 }
+if(el.form?.id==='settings-form'&&['timeStyle','dateStyle'].includes(el.name)){
+  const key=el.name;
+  el.form.requestSubmit();
+  document.querySelector('#settings-form [name="'+key+'"]')?.focus({preventScroll:true});
+  return;
+}
 if(el.id==='backup-file'){const file=el.files[0];el.value='';restoreBackup(file);return}
 if(el.id==='entry-image-input'){addEntryImages(el);return}
 if(el.hasAttribute('data-review-revisit')){
@@ -8145,7 +8183,7 @@ schedulePlannerClock();
 // V5.9: opt-in update; never reload over a dirty or editing session.
 function v58SafeReload(){const status=window.DanyeoCloud?.status();return !modal&&!pendingTravelWrites&&!plannerDrag&&!boardDrag&&(!status||(!status.dirty&&status.localSaved&&status.listState==='ready'))&&!window.DanyeoApp?.syncEditing?.();}
 if(typeof window.addEventListener==='function'&&typeof fetch==='function'){
-  const checkVersion=async()=>{try{if(!navigator.onLine||document.querySelector('[data-v58-update]'))return;const response=await fetch('./version.json',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(!/^\d+(?:\.\d+)+$/.test(data.version)||data.version==='5.15.1')return;const parts=data.version.split('.').map(Number),current=[5,15,1];let newer=false;for(let i=0;i<Math.max(parts.length,current.length);i++){if((parts[i]||0)!==(current[i]||0)){newer=(parts[i]||0)>(current[i]||0);break;}}if(!newer)return;const notice=document.createElement('button');notice.type='button';notice.className='v58-update';notice.dataset.v58Update='1';notice.textContent='새 버전이 있어요 · 업데이트';notice.onclick=()=>{if(!v58SafeReload()){notice.textContent='저장 및 편집 완료 후 업데이트해 주세요';return;}location.reload();};document.body.append(notice);}catch{}};
+  const checkVersion=async()=>{try{if(!navigator.onLine||document.querySelector('[data-v58-update]'))return;const response=await fetch('./version.json',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(!/^\d+(?:\.\d+)+$/.test(data.version)||data.version==='5.15.2')return;const parts=data.version.split('.').map(Number),current=[5,15,2];let newer=false;for(let i=0;i<Math.max(parts.length,current.length);i++){if((parts[i]||0)!==(current[i]||0)){newer=(parts[i]||0)>(current[i]||0);break;}}if(!newer)return;const notice=document.createElement('button');notice.type='button';notice.className='v58-update';notice.dataset.v58Update='1';notice.textContent='새 버전이 있어요 · 업데이트';notice.onclick=()=>{if(!v58SafeReload()){notice.textContent='저장 및 편집 완료 후 업데이트해 주세요';return;}location.reload();};document.body.append(notice);}catch{}};
   window.addEventListener('focus',checkVersion);window.addEventListener('online',checkVersion);window.addEventListener('load',checkVersion);setInterval(checkVersion,120000);
 }
 // A route estimate is applied to the draft only after explicit confirmation.

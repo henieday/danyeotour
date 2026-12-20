@@ -229,22 +229,29 @@
     const ui=status();
     for(const node of document.querySelectorAll('[data-sync-status]')) node.textContent=ui.message;
     for(const node of document.querySelectorAll('[data-sync-badge]')) app.updateSyncBadge(node);
+    for(const node of document.querySelectorAll('[data-pref-state]')){node.dataset.prefState=ui.tone;node.textContent=ui.badge;}
     for(const node of document.querySelectorAll('[data-pair-info]')) node.innerHTML=syncInfo(ui);
     if(render) app.rerender();
   }
   function settings(){
     const s=session,ui=status();
-    const data=ui.canImport&&app.browserSnapshot().trips.length;
+    if(!configured&&!cloudRequested)return '<p class="hint">이 브라우저에만 저장됩니다.</p>';
     const button=(action,label)=>`<button class="btn ghost" type="button" data-sync-action="${action}">${label}</button>`;
-    return `<section class="panel sync-panel"><h2 class="heading">공용 여행 데이터</h2>
-      <p class="hint" data-sync-status role="status">${esc(ui.message)}</p>${s?.saveError&&s.cache?.dirty?`<p class="form-error">서버 저장 오류: ${esc(s.saveErrorCode||'unknown')} · 미동기화 변경을 보호하고 있어요. 백업 후 다시 동기화해 주세요.</p>`:''}
-      ${!configured?'<p>Firebase 웹 앱을 연결하면 모든 방문자가 같은 최신 여행을 볼 수 있어요.</p>':
-        s?`<div class="dy-pair-info" data-pair-info>${syncInfo(ui)}</div>
-          <p class="hint">관리자 인증 완료 · 기기 복구 기록 ${s.backupOK===true?'보관됨':s.backupOK===false?'보관 실패':'확인 중'}</p><div class="flexgap">
-          ${s.conflict&&!s.tabConflict?`<button type="button" class="btn" data-sync-action="resolve">겹치는 항목 확인 · ${ui.conflicts}건</button>`:''}${ui.listState==='ready'&&!s.cache?.dirty&&s.ready?button('check','지금 동기화'):''}${s.tabConflict?'<button class="btn ghost" type="button" data-sync-action="reload">최신 기기 저장본 다시 열기</button>':''}${ui.listState==='error'||ui.listState==='loading'?button('retry','다시 연결'):s.cache?.dirty&&!s.conflict&&!s.tabConflict?button('retry','다시 동기화'):''}${data?button('import','이 브라우저의 여행 가져오기'):''}
-          ${s.ready?button('backup','현재 데이터 백업')+button('recover','복구 기록 확인'):''}
-          ${s.ready&&!s.tabConflict?'<button type="button" class="btn ghost" data-sync-action="pair-open">통합본 적용</button><input type="file" hidden id="pair-file" accept=".json,application/json">':''}${button('sign-out','로그아웃')}</div>`:
-          `<p>로그인 화면에서 관리자 인증을 완료해 주세요.</p>${ui.listState==='error'?button('retry','다시 연결'):''}`}
+    const needImport=ui.canImport&&app.browserSnapshot()?.trips?.some(old=>!app.snapshot().trips.some(t=>t.id===old.id));
+    const action=s?.tabConflict?button('reload','최신 기기 저장본 다시 열기')
+      :s?.conflict?button('resolve','겹치는 항목 확인 · '+ui.conflicts+'건')
+      :ui.listState==='error'||s?.saveError?button('retry','다시 연결'):'';
+    return `<section class="panel sync-panel prefs-sync">
+      <div class="prefs-status"><h2 class="heading">여행 동기화</h2><strong data-pref-state="${ui.tone}">${esc(ui.badge)}</strong></div>
+      <p class="hint" data-sync-status role="status">${esc(ui.message)}</p>
+      ${action}
+      ${s?.ready?`<details id="pref-connection"><summary>동기화 상세</summary><p class="hint">관리자 인증 완료</p>
+        <div data-pair-info class="dy-pair-info">${syncInfo(ui)}</div>
+        ${ui.listState==='ready'&&!ui.dirty?button('check','서버 다시 확인'):''}
+        ${s.saveError?`<p class="form-error">${esc(s.saveErrorCode||s.saveError)}</p>`:''}
+        ${needImport?`<p class="hint">이 브라우저에만 있는 여행을 계정에 추가할 수 있어요.</p>${button('import','기기에만 있는 여행 추가')}`:''}
+      </details>`:''}
+      ${s?.backupOK===false?'<p class="form-error">기기에 복구 기록을 보관하지 못했어요. 백업 파일을 내려받아 주세요.</p>':''}
     </section>`;
   }
   const doc=(...path)=>services.dbApi.doc(services.db,...path);
@@ -766,14 +773,12 @@
     if(s===session&&s.cache.dirty)return '기기에 적용했지만 서버 반영은 아직 완료되지 않았어요. 설정에서 동기화 상태를 확인해 주세요.';
     return '통합본을 적용했어요. 다른 기기에서도 공용 저장본 번호를 확인해 주세요.';
   }
-  document.addEventListener('change',async event=>{
-    if(event.target?.id!=='pair-file'||!event.target.files?.[0]||userChoices.has('pair-apply'))return;
-    const file=event.target.files[0];event.target.value='';
+  async function importPair(file){
+    if(userChoices.has('pair-apply'))return '';
     userChoices.add('pair-apply');
-    try{const note=await applyPair(file);if(note)alert(note);}
-    catch(err){alert(err instanceof SyntaxError?'JSON 형식을 확인해 주세요.':err.message||'연결을 확인한 뒤 다시 시도해 주세요.');}
+    try{return await applyPair(file);}
     finally{userChoices.delete('pair-apply');}
-  });
+  }
   async function retryConnection(){
     await ensureStartup();
     if(!configured||publicToken) return;
@@ -797,7 +802,6 @@
     try{
       await ensureStartup();
       const s=session;
-      if(action==='pair-open'&&s?.ready&&!s.tabConflict){document.getElementById('pair-file')?.click();return;}
       if(action==='sign-in'){
         return;
       }
@@ -879,7 +883,7 @@
     s.error='다른 탭에서 여행을 변경했어요. 현재 탭의 변경은 복구 기록에서 확인하거나 백업 후 다시 열어 주세요.';update(true);
   });
   window.addEventListener('offline',()=>update(true));
-  window.DanyeoCloud={status,settings,notice,resumeAfterEdit,save,link,archiveRestore,viewScope:()=>session?.ready?session.key:null,
+  window.DanyeoCloud={status,settings,importPair,notice,resumeAfterEdit,save,link,archiveRestore,viewScope:()=>session?.ready?session.key:null,
     publish:(id,prefs)=>write(session,{id,prefs}),revoke:id=>write(session,{id,remove:true})};
   if(!publicToken) update(true);
 })();
