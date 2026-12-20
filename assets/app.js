@@ -1045,7 +1045,7 @@ function settingsPage() {
   const ui=window.DanyeoCloud?.status();
   const deleted=state.trips.filter(t=>t.deletedAt);
   return `<div class="v556-settings prefs">
-    <header class="prefs-title"><h1 class="h1">설정</h1><small>V5.16.0</small></header>
+    <header class="prefs-title"><h1 class="h1">설정</h1><small>V5.16.1</small></header>
     ${window.DanyeoCloud?.settings()||''}
     ${cloudReadOnly?'':`<section class="panel prefs-files">
       <div class="prefs-row"><div><h2 class="heading">여행 데이터</h2><p class="hint">통합본이나 백업 파일을 선택한 뒤 내용을 확인해 주세요.</p></div>
@@ -8392,7 +8392,7 @@ schedulePlannerClock();
 // V5.9: opt-in update; never reload over a dirty or editing session.
 function v58SafeReload(){const status=window.DanyeoCloud?.status();return !modal&&!pendingTravelWrites&&!plannerDrag&&!boardDrag&&(!status||(!status.dirty&&status.localSaved&&status.listState==='ready'))&&!window.DanyeoApp?.syncEditing?.();}
 if(typeof window.addEventListener==='function'&&typeof fetch==='function'){
-  const checkVersion=async()=>{try{if(!navigator.onLine||document.querySelector('[data-v58-update]'))return;const response=await fetch('./version.json',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(!/^\d+(?:\.\d+)+$/.test(data.version)||data.version==='5.16.0')return;const parts=data.version.split('.').map(Number),current=[5,16,0];let newer=false;for(let i=0;i<Math.max(parts.length,current.length);i++){if((parts[i]||0)!==(current[i]||0)){newer=(parts[i]||0)>(current[i]||0);break;}}if(!newer)return;const notice=document.createElement('button');notice.type='button';notice.className='v58-update';notice.dataset.v58Update='1';notice.textContent='새 버전이 있어요 · 업데이트';notice.onclick=()=>{if(!v58SafeReload()){notice.textContent='저장 및 편집 완료 후 업데이트해 주세요';return;}location.reload();};document.body.append(notice);}catch{}};
+  const checkVersion=async()=>{try{if(!navigator.onLine||document.querySelector('[data-v58-update]'))return;const response=await fetch('./version.json',{cache:'no-store'});if(!response.ok)return;const data=await response.json();if(!/^\d+(?:\.\d+)+$/.test(data.version)||data.version==='5.16.1')return;const parts=data.version.split('.').map(Number),current=[5,16,1];let newer=false;for(let i=0;i<Math.max(parts.length,current.length);i++){if((parts[i]||0)!==(current[i]||0)){newer=(parts[i]||0)>(current[i]||0);break;}}if(!newer)return;const notice=document.createElement('button');notice.type='button';notice.className='v58-update';notice.dataset.v58Update='1';notice.textContent='새 버전이 있어요 · 업데이트';notice.onclick=()=>{if(!v58SafeReload()){notice.textContent='저장 및 편집 완료 후 업데이트해 주세요';return;}location.reload();};document.body.append(notice);}catch{}};
   window.addEventListener('focus',checkVersion);window.addEventListener('online',checkVersion);window.addEventListener('load',checkVersion);setInterval(checkVersion,120000);
 }
 // A route estimate is applied to the draft only after explicit confirmation.

@@ -734,7 +734,7 @@
     const hash=await crypto.subtle.digest('SHA-256',bytes);
     return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
-  async function applyPair(file){
+  async function applyPair(file,review=false){
     const s=session;
     if(!s?.ready||s.tabConflict||s.saving||s.loading||s.permissionDenied||!navigator.onLine||!app.localSaved())throw new Error('저장과 연결 상태를 먼저 확인해 주세요.');
     const draft=s.cache,conflict=s.conflict;
@@ -751,32 +751,46 @@
     const remote=JSON.parse(text),local=JSON.parse(draft.serialized);
     const [serverId,localId]=await Promise.all([pairDigest(remote),pairDigest(local)]);
     if(serverId===spec.result&&localId===spec.result&&!draft.dirty)return '이미 같은 통합본을 사용하고 있어요.';
-    if(serverId!==spec.base&&serverId!==spec.result)throw new Error('백업 뒤 공용 데이터가 달라졌어요. 덮어쓰지 않았어요. 최신 공용본을 백업해 다시 비교해 주세요.');
-    if(![spec.source,spec.base,spec.result].includes(localId))throw new Error('이 기기에 다른 변경이 있어요. 적용을 멈췄어요. 현재 데이터 백업을 먼저 받아 주세요.');
+    const stale=serverId!==spec.base&&serverId!==spec.result;
+    const unknownLocal=![spec.source,spec.base,spec.result].includes(localId);
+    if(!review&&(stale||unknownLocal))throw new Error('공용 데이터가 달라졌어요. 설정에서 JSON 불러오기로 비교해 주세요.');
     const combined=structuredClone(remote),trip=combined.trips.find(t=>t.id===target.id);
-    if(!trip||trip.start!==target.start||trip.end!==target.end||!Array.isArray(target.itinerary))throw new Error('여행과 기간이 다릅니다.');
-    trip.itinerary=target.itinerary;trip.scheduleDays=target.scheduleDays;
-    if(await pairDigest(combined)!==spec.result||!app.validateSnapshot(combined))throw new Error('일정 이외의 내용이 달라 적용하지 않았어요.');
+    const current=remote.trips.find(t=>t.id===target.id);
+    const device=local.trips.find(t=>t.id===target.id);
+    if(!trip||trip.start!==target.start||trip.end!==target.end||!Array.isArray(target.itinerary)||!Array.isArray(target.places))throw new Error('여행과 기간이 다릅니다.');
+    const ids=new Set(target.places.map(p=>p.id));
+    if(ids.size!==target.places.length||target.itinerary.some(r=>r.placeId&&!ids.has(r.placeId)))throw new Error('통합본의 장소 연결을 확인해 주세요.');
+    const keys=['itinerary','scheduleDays','places'];
+    for(const key of keys)trip[key]=target[key];
+    if(!app.validateSnapshot(combined))throw new Error('통합본을 적용할 수 없어요. 여행 정보를 확인해 주세요.');
+    const dirty=await pairDigest(combined)!==serverId;
     if(!unchanged())throw new Error('기기 저장본이 바뀌었어요. 다시 확인해 주세요.');
-    const msg=trip.title+'\n공용 일정 '+remote.trips.find(t=>t.id===trip.id).itinerary.length+'건 → 통합 일정 '+trip.itinerary.length+'건\n공용 장소보관함 '+trip.places.length+'곳과 나머지 여행을 유지해요.\n두 원본을 이 기기에 보관한 뒤 적용할까요?';
+    if(!dirty&&!draft.dirty&&!conflict)return '이미 같은 일정과 장소보관함을 사용하고 있어요.';
+    const count=t=>t?'일정 '+t.itinerary.length+'건 · 장소 '+t.places.length+'곳':'없음';
+    const msg=[trip.title+' 통합본 적용', '이 기기   '+count(device),'현재 공용   '+count(current),'적용 후   '+count(trip),'',
+      '이 여행의 일정과 장소보관함은 JSON을 기준으로 맞춰요. 파일에 없는 새 일정·장소와 수정 내용은 덮어써요.',
+      '다른 여행, 항공, 숙박, 설정 등은 현재 공용본을 유지해요.',
+      ...(draft.dirty||conflict?['이 기기의 미전송 변경은 따로 합치지 않으며 복구 기록에만 남아요.']:[]),
+      '기기와 공용 원본을 이 기기에 백업한 뒤 적용할까요?'].join('\n');
     if(!confirm(msg))return '';
     const archive=makeArchive(s,'sync-conflict',draft,{serialized:text,base:meta.revision,dirty:false});
     if(!await persistArchive(archive))throw new Error('원본을 보관할 수 없어 중단했어요. 저장 공간을 확인해 주세요.');
     const check=metadata(await serverRead(manifest(s)));
     if(check.revision!==meta.revision||!unchanged())throw new Error('확인 중 새 변경이 생겨 중단했어요. 다시 확인해 주세요.');
-    const dirty=serverId!==spec.result;
+
     if(dirty)combined.savedAt=new Date().toISOString();
     s.deferred=false;
     applyRemote(s,meta,text,combined,dirty);
     update(true);
     if(dirty)await flush(s);
-    if(s===session&&s.cache.dirty)return '기기에 적용했지만 서버 반영은 아직 완료되지 않았어요. 설정에서 동기화 상태를 확인해 주세요.';
-    return '통합본을 적용했어요. 다른 기기에서도 공용 저장본 번호를 확인해 주세요.';
+    if(s!==session)return '계정이 바뀌어 공용 저장을 확인하지 못했어요.';
+    if(s.cache.dirty||s.conflict||s.tabConflict)return '기기에 적용했지만 서버 반영은 아직 완료되지 않았어요. 설정에서 동기화 상태를 확인해 주세요.';
+    return '공용 저장 완료 · '+trip.title+' · '+count(trip);
   }
   async function importPair(file){
     if(userChoices.has('pair-apply'))return '';
     userChoices.add('pair-apply');
-    try{return await applyPair(file);}
+    try{return await applyPair(file,true);}
     finally{userChoices.delete('pair-apply');}
   }
   async function retryConnection(){
